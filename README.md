@@ -1,0 +1,36 @@
+# PMS – Performance Management System mockup
+
+A clickable, static HTML mockup of a Balanced Scorecard–style performance management system. It follows one line of sight from the **strategy map** down to each person's **individual scorecard**.
+
+No build step and no dependencies: open `index.html` in a browser, or turn on GitHub Pages (Settings → Pages → deploy from `main`, root).
+
+## Pages
+
+| Level | Page | What it shows |
+|---|---|---|
+| Organisation | `index.html` | Organisation and perspective scores, objective status, department ranking, KPIs needing attention |
+| 1 · Corporate | `strategy-map.html` | Objectives in four perspectives (Financial, Customer, Internal Process, Learning & Growth) with cause-and-effect arrows. Click an objective for its KPIs and the departments it cascades to |
+| 2 · Corporate KPIs | `kpis.html` | Corporate scorecard: KPIs per objective with weight, target, actual, polarity, frequency. Filter by perspective, status or name |
+| 3 · Department | `departments.html?d=SAL` | Department scorecard, each KPI linked to the corporate KPI and objective it supports, plus the team's results |
+| 4 · Individual | `individual.html?e=E214` | Personal KPIs with line of sight to strategy (70%), competency ratings (30%), overall rating, review cycle and comments |
+| Alignment | `cascade.html` | Collapsible tree: perspective → objective → corporate KPI → department KPI → individual KPI |
+
+## Scoring rules used in the mockup
+
+- **Achievement** = actual ÷ target (higher-is-better) or target ÷ actual (lower-is-better), capped at 120%.
+- **Status**: green ≥ 100%, amber ≥ 90%, red < 90%.
+- **Objective / department / individual KPI score** = weighted average of KPI achievements.
+- **Perspective score** = average of its objectives; **organisation score** = average of perspectives.
+- **Individual overall** = 70% KPI score + 30% competency score (average rating ÷ 5).
+- **Rating**: 5 Outstanding ≥ 110%, 4 Exceeds ≥ 100%, 3 Meets ≥ 90%, 2 Partially meets ≥ 75%, 1 Below.
+
+## Files
+
+```
+index.html, strategy-map.html, kpis.html, departments.html, individual.html, cascade.html
+assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
+assets/app.js     scoring helpers and page renderers
+assets/styles.css styles (light and dark mode)
+```
+
+All numbers come from `assets/data.js`. Edit it to try your own objectives, KPIs, departments and people; every page recalculates. Each department KPI has a `parent` (corporate KPI id) and each individual KPI a `parent` (department KPI id), which is what builds the cascade.

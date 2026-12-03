@@ -1,0 +1,289 @@
+/* PMS mockup – shared helpers and page renderers (no dependencies). */
+(function () {
+  const D = window.PMS;
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  /* ---------- scoring ---------- */
+  const CAP = 120;
+  function achievement(k) {
+    if (!k.actual && k.actual !== 0) return null;
+    const raw = k.polarity === "down" ? (k.target / k.actual) * 100 : (k.actual / k.target) * 100;
+    return Math.max(0, Math.min(CAP, raw));
+  }
+  function weighted(items, scoreFn) {
+    let w = 0, s = 0;
+    items.forEach((it) => { const v = scoreFn(it); if (v != null) { w += it.weight || 1; s += v * (it.weight || 1); } });
+    return w ? s / w : null;
+  }
+  const status = (v) => (v == null ? "" : v >= 100 ? "green" : v >= 90 ? "amber" : "red");
+  const statusLabel = { green: "On track", amber: "At risk", red: "Off track" };
+  const pill = (v, label) => `<span class="pill s-${status(v)}">${label || (v == null ? "–" : v.toFixed(0) + "%")}</span>`;
+  const bar = (v) => `<div class="bar"><span class="s-${status(v)}" style="width:${Math.min(100, (v || 0) / CAP * 100)}%"></span></div>`;
+  const fmt = (n, unit) => {
+    const v = Number.isInteger(n) ? n.toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+    if (unit === "$M") return "$" + v + "M";
+    if (unit === "$") return "$" + v;
+    if (unit === "%") return v + "%";
+    if (unit === "#") return v;
+    return v + " " + unit;
+  };
+  const arrow = (k) => (k.polarity === "down" ? "↓" : "↑");
+
+  const kpisOf = (objId) => D.kpis.filter((k) => k.obj === objId);
+  const objScore = (o) => weighted(kpisOf(o.id), achievement);
+  const perspScore = (p) => avg(D.objectives.filter((o) => o.p === p.id).map(objScore));
+  const orgScore = () => avg(D.perspectives.map(perspScore));
+  const deptScore = (d) => weighted(d.kpis, achievement);
+  const empKpiScore = (e) => weighted(e.kpis, achievement);
+  const empCompScore = (e) => avg(e.competencies.map((c) => c[1])) / 5 * 100;
+  const empOverall = (e) => empKpiScore(e) * 0.7 + empCompScore(e) * 0.3;
+  function avg(a) { const v = a.filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
+  const rating = (v) => (v >= 110 ? [5, "Outstanding"] : v >= 100 ? [4, "Exceeds"] : v >= 90 ? [3, "Meets"] : v >= 75 ? [2, "Partially meets"] : [1, "Below"]);
+
+  const byId = (arr, id) => arr.find((x) => x.id === id);
+  const allDeptKpis = () => D.departments.flatMap((d) => d.kpis.map((k) => ({ ...k, dept: d })));
+  const findDeptKpi = (id) => allDeptKpis().find((k) => k.id === id);
+  const persp = (id) => byId(D.perspectives, id);
+  const initials = (n) => n.split(" ").map((x) => x[0]).join("").slice(0, 2);
+  const qs = (k) => new URLSearchParams(location.search).get(k);
+
+  /* ---------- shell ---------- */
+  const PAGES = [
+    ["index.html", "Dashboard"],
+    ["strategy-map.html", "Strategy map"],
+    ["kpis.html", "Corporate scorecard"],
+    ["departments.html", "Department scorecards"],
+    ["individual.html", "Individual scorecards"],
+    ["cascade.html", "Cascade"]
+  ];
+  function shell() {
+    const here = location.pathname.split("/").pop() || "index.html";
+    const header = document.createElement("header");
+    header.className = "topbar";
+    header.innerHTML = `<div class="topbar-inner">
+      <a class="brand" href="index.html"><span class="brand-mark">PM</span>${esc(D.company)} PMS</a>
+      <nav class="nav">${PAGES.map(([h, t]) => `<a href="${h}" class="${h === here ? "active" : ""}">${t}</a>`).join("")}</nav>
+      <span class="period">${esc(D.period)}</span></div>`;
+    document.body.prepend(header);
+    const f = document.createElement("footer");
+    f.textContent = "Static mockup with sample data. Scores: achievement capped at 120%, green ≥100%, amber ≥90%, red <90%.";
+    document.body.append(f);
+  }
+
+  /* ---------- pages ---------- */
+  const pages = {};
+
+  pages.dashboard = function () {
+    const org = orgScore();
+    const objs = D.objectives.map((o) => ({ o, s: objScore(o) }));
+    const counts = { green: 0, amber: 0, red: 0 };
+    objs.forEach((x) => counts[status(x.s)]++);
+    const atRisk = D.kpis.map((k) => ({ k, a: achievement(k) })).filter((x) => x.a < 100).sort((a, b) => a.a - b.a).slice(0, 6);
+    const depts = D.departments.map((d) => ({ d, s: deptScore(d) })).sort((a, b) => b.s - a.s);
+    $("#app").innerHTML = `
+      <div class="grid grid-4">
+        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${org.toFixed(1)}%</div>${pill(org, statusLabel[status(org)])}</div>
+        ${D.perspectives.map((p) => { const s = perspScore(p); return `<div class="card" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${s.toFixed(1)}%</div>${bar(s)}</div>`; }).join("")}
+      </div>
+      <div class="grid grid-2" style="margin-top:16px">
+        <div class="card"><h2>Strategic objectives</h2>
+          <div class="toolbar small" style="margin-bottom:10px">${pill(100, counts.green + " on track")}${pill(95, counts.amber + " at risk")}${pill(0, counts.red + " off track")}</div>
+          <div class="table-wrap"><table><thead><tr><th>Objective</th><th>Owner</th><th class="num">Score</th><th style="width:90px"></th></tr></thead><tbody>
+          ${objs.map(({ o, s }) => `<tr><td><span class="tag">${o.id}</span> ${esc(o.name)}</td><td class="muted">${o.owner}</td><td class="num">${pill(s)}</td><td>${bar(s)}</td></tr>`).join("")}
+          </tbody></table></div></div>
+        <div class="stack">
+          <div class="card"><h2>Department ranking</h2><div class="table-wrap"><table><thead><tr><th>Department</th><th>Head</th><th class="num">Score</th></tr></thead><tbody>
+            ${depts.map(({ d, s }) => `<tr><td><a href="departments.html?d=${d.id}">${esc(d.name)}</a></td><td class="muted">${esc(d.head)}</td><td class="num">${pill(s)}</td></tr>`).join("")}
+          </tbody></table></div></div>
+          <div class="card"><h2>KPIs needing attention</h2><div class="table-wrap"><table><thead><tr><th>KPI</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Ach.</th></tr></thead><tbody>
+            ${atRisk.map(({ k, a }) => `<tr><td>${esc(k.name)} <span class="muted small">${arrow(k)}</span></td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td></tr>`).join("")}
+          </tbody></table></div></div>
+        </div>
+      </div>`;
+  };
+
+  pages.strategyMap = function () {
+    const app = $("#app");
+    app.innerHTML = `<div class="grid grid-side">
+      <div class="card"><div class="vision">Vision: ${esc(D.vision)}</div>
+        <div class="smap" id="smap"><svg class="links" id="links"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs></svg>
+        ${D.perspectives.map((p) => `<div class="band"><div class="band-label" style="background:${p.color}">${p.name}</div><div class="band-objs">
+          ${D.objectives.filter((o) => o.p === p.id).map((o) => { const s = objScore(o); return `<div class="obj" data-id="${o.id}" tabindex="0"><div class="obj-id">${o.id}</div><div class="obj-name">${esc(o.name)}</div>${pill(s)}</div>`; }).join("")}
+        </div></div>`).join("")}
+        </div>
+        <div class="legend"><span>Arrows show cause and effect: a lower objective drives the one above it.</span><span>Click an objective to see its KPIs and cascade.</span></div>
+      </div>
+      <div class="card" id="panel"></div></div>`;
+    const drawLinks = () => {
+      const svg = $("#links"), box = $("#smap").getBoundingClientRect();
+      svg.querySelectorAll("path.l").forEach((p) => p.remove());
+      const sel = $(".obj.selected")?.dataset.id;
+      D.objectives.forEach((o) => o.drivers.forEach((from) => {
+        const a = $(`.obj[data-id="${from}"]`).getBoundingClientRect(), b = $(`.obj[data-id="${o.id}"]`).getBoundingClientRect();
+        const x1 = a.left + a.width / 2 - box.left, y1 = a.top - box.top, x2 = b.left + b.width / 2 - box.left, y2 = b.bottom - box.top;
+        const my = (y1 + y2) / 2;
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("class", "l");
+        p.setAttribute("d", `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2 + 2}`);
+        const hot = sel && (sel === o.id || sel === from);
+        p.setAttribute("stroke", hot ? "var(--accent)" : "var(--muted)");
+        p.setAttribute("stroke-opacity", sel && !hot ? ".2" : ".7");
+        p.setAttribute("stroke-width", hot ? "2.5" : "1.5");
+        p.setAttribute("fill", "none");
+        p.setAttribute("marker-end", "url(#ah)");
+        svg.append(p);
+      }));
+    };
+    const select = (id) => {
+      document.querySelectorAll(".obj").forEach((el) => el.classList.toggle("selected", el.dataset.id === id));
+      const o = byId(D.objectives, id), p = persp(o.p), s = objScore(o);
+      const ks = kpisOf(id);
+      const depts = allDeptKpis().filter((dk) => ks.some((k) => k.id === dk.parent));
+      $("#panel").innerHTML = `<div class="breadcrumb">${p.name}</div><h2><span class="tag">${o.id}</span> ${esc(o.name)}</h2>
+        <p class="muted small">Owner: ${o.owner} · Score ${pill(s)}</p>
+        <h3>Corporate KPIs</h3>
+        ${ks.map((k) => { const a = achievement(k); return `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k.name)} <span class="muted small">${arrow(k)} · w${k.weight}%</span></span>${pill(a)}</div>
+          <div class="muted small">Target ${fmt(k.target, k.unit)} · Actual ${fmt(k.actual, k.unit)} · ${k.freq}</div>${bar(a)}</div>`; }).join("")}
+        <h3 style="margin-top:16px">Cascaded to departments</h3>
+        ${depts.length ? depts.map((dk) => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><span><a href="departments.html?d=${dk.dept.id}">${esc(dk.dept.name)}</a>: ${esc(dk.name)}</span>${pill(achievement(dk))}</div>`).join("") : '<p class="muted small">Not cascaded yet.</p>'}
+        <p class="small" style="margin-top:16px"><a href="cascade.html?o=${o.id}">View full cascade →</a></p>`;
+      drawLinks();
+    };
+    document.querySelectorAll(".obj").forEach((el) => { el.onclick = () => select(el.dataset.id); el.onkeydown = (e) => e.key === "Enter" && select(el.dataset.id); });
+    window.addEventListener("resize", drawLinks);
+    select(qs("o") || "F1");
+  };
+
+  pages.kpis = function () {
+    $("#app").innerHTML = `<div class="card">
+      <div class="toolbar" style="margin-bottom:12px">
+        <select id="fp"><option value="">All perspectives</option>${D.perspectives.map((p) => `<option value="${p.id}">${p.name}</option>`).join("")}</select>
+        <select id="fs"><option value="">All statuses</option><option value="green">On track</option><option value="amber">At risk</option><option value="red">Off track</option></select>
+        <input id="fq" placeholder="Search KPI…" style="min-width:180px">
+        <span class="muted small" style="margin-left:auto">Weights are within each objective.</span>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Code</th><th>KPI</th><th>Polarity</th><th>Frequency</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th style="width:100px"></th></tr></thead><tbody id="kb"></tbody></table></div></div>`;
+    const draw = () => {
+      const fp = $("#fp").value, fs = $("#fs").value, fq = $("#fq").value.toLowerCase();
+      let html = "";
+      D.perspectives.filter((p) => !fp || p.id === fp).forEach((p) => {
+        D.objectives.filter((o) => o.p === p.id).forEach((o) => {
+          const rows = kpisOf(o.id).filter((k) => (!fs || status(achievement(k)) === fs) && (!fq || k.name.toLowerCase().includes(fq)));
+          if (!rows.length) return;
+          html += `<tr class="group"><td colspan="7"><span style="color:${p.color}">●</span> ${p.name} › <span class="tag">${o.id}</span> ${esc(o.name)}</td><td class="num" colspan="2">${pill(objScore(o))}</td></tr>`;
+          html += rows.map((k) => { const a = achievement(k); return `<tr><td><span class="tag">${k.id}</span></td><td>${esc(k.name)}</td><td class="muted">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"}</td><td class="muted">${k.freq}</td><td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td>${bar(a)}</td></tr>`; }).join("");
+        });
+      });
+      $("#kb").innerHTML = html || `<tr><td colspan="9" class="muted">No KPIs match.</td></tr>`;
+    };
+    ["fp", "fs", "fq"].forEach((id) => ($("#" + id).oninput = draw));
+    draw();
+  };
+
+  pages.departments = function () {
+    const d = byId(D.departments, qs("d")) || D.departments[0];
+    const s = deptScore(d);
+    const team = D.employees.filter((e) => e.dept === d.id);
+    const tw = d.kpis.reduce((a, k) => a + k.weight, 0);
+    $("#app").innerHTML = `
+      <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="dsel">Department</label>
+        <select id="dsel">${D.departments.map((x) => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+      <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="card"><div class="stat-label">Department score</div><div class="stat-value">${s.toFixed(1)}%</div>${pill(s, statusLabel[status(s)])}</div>
+        <div class="card"><div class="stat-label">Head of department</div><div class="stat-value" style="font-size:18px">${esc(d.head)}</div><span class="muted small">${team.length} people with scorecards</span></div>
+        <div class="card"><div class="stat-label">KPIs</div><div class="stat-value">${d.kpis.length}</div><span class="muted small">Weights total ${tw}%</span></div>
+        <div class="card"><div class="stat-label">Corporate objectives supported</div><div class="stat-value">${new Set(d.kpis.map((k) => byId(D.kpis, k.parent).obj)).size}</div><span class="muted small">of ${D.objectives.length}</span></div>
+      </div>
+      <div class="card"><h2>${esc(d.name)} scorecard</h2><div class="table-wrap"><table>
+        <thead><tr><th>Department KPI</th><th>Supports (corporate KPI › objective)</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th class="num">Weighted</th></tr></thead>
+        <tbody>${d.kpis.map((k) => { const a = achievement(k), pk = byId(D.kpis, k.parent), o = byId(D.objectives, pk.obj), p = persp(o.p);
+          return `<tr><td><span class="tag">${k.id}</span> ${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
+          <td class="small"><span style="color:${p.color}">●</span> ${esc(pk.name)} › <a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a></td>
+          <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td class="num">${(a * k.weight / tw).toFixed(1)}</td></tr>`; }).join("")}</tbody>
+        <tfoot><tr><td colspan="2">Total</td><td class="num">${tw}%</td><td colspan="3"></td><td class="num">${s.toFixed(1)}</td></tr></tfoot>
+      </table></div></div>
+      <div class="card" style="margin-top:16px"><h2>Team scorecards</h2>
+        ${team.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th class="num">KPI score</th><th class="num">Overall</th><th>Rating</th></tr></thead><tbody>
+        ${team.map((e) => { const o = empOverall(e); return `<tr><td><a href="individual.html?e=${e.id}">${esc(e.name)}</a></td><td class="muted">${esc(e.title)}</td><td class="num">${pill(empKpiScore(e))}</td><td class="num">${o.toFixed(1)}%</td><td>${rating(o)[1]}</td></tr>`; }).join("")}
+        </tbody></table></div>` : '<p class="muted">No individual scorecards yet.</p>'}</div>`;
+    $("#dsel").onchange = (e) => (location.search = "?d=" + e.target.value);
+  };
+
+  pages.individual = function () {
+    const e = byId(D.employees, qs("e")) || D.employees[1];
+    const d = byId(D.departments, e.dept);
+    const ks = empKpiScore(e), cs = empCompScore(e), ov = empOverall(e), [stars, rlabel] = rating(ov);
+    const tw = e.kpis.reduce((a, k) => a + k.weight, 0);
+    const R = 52, C = 2 * Math.PI * R, frac = Math.min(1, ov / CAP);
+    $("#app").innerHTML = `
+      <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="esel">Employee</label>
+        <select id="esel">${D.employees.map((x) => `<option value="${x.id}" ${x.id === e.id ? "selected" : ""}>${esc(x.name)}, ${esc(x.title)}</option>`).join("")}</select>
+        <button class="btn ghost" onclick="window.print()" style="margin-left:auto">Print</button></div>
+      <div class="grid grid-side">
+        <div class="stack">
+          <div class="card"><div class="profile"><div class="avatar">${initials(e.name)}</div><div>
+            <h1>${esc(e.name)}</h1><div class="muted">${esc(e.title)} · <a href="departments.html?d=${d.id}">${esc(d.name)}</a> · Reports to ${esc(e.manager)} · <span class="tag">${e.id}</span></div></div></div></div>
+          <div class="card"><h2>Part A · KPI objectives (70%)</h2><div class="table-wrap"><table>
+            <thead><tr><th>My KPI</th><th>Line of sight</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th></tr></thead>
+            <tbody>${e.kpis.map((k) => { const a = achievement(k), dk = findDeptKpi(k.parent), ck = byId(D.kpis, dk.parent), o = byId(D.objectives, ck.obj), p = persp(o.p);
+              return `<tr><td>${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
+              <td class="small muted">${esc(dk.name)} › ${esc(ck.name)} › <span style="color:${p.color}">●</span> <a href="strategy-map.html?o=${o.id}">${o.id}</a></td>
+              <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td></tr>`; }).join("")}</tbody>
+            <tfoot><tr><td>KPI score</td><td></td><td class="num">${tw}%</td><td colspan="2"></td><td class="num">${ks.toFixed(1)}%</td></tr></tfoot>
+          </table></div></div>
+          <div class="card"><h2>Part B · Competencies (30%)</h2><div class="table-wrap"><table>
+            <thead><tr><th>Competency</th><th>Manager rating (1–5)</th><th class="num">Score</th></tr></thead>
+            <tbody>${e.competencies.map(([n, r]) => `<tr><td>${esc(n)}</td><td><span class="dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= r ? "on" : ""}"></i>`).join("")}</span></td><td class="num">${r}/5</td></tr>`).join("")}</tbody>
+            <tfoot><tr><td>Competency score</td><td></td><td class="num">${cs.toFixed(1)}%</td></tr></tfoot>
+          </table></div></div>
+          <div class="card"><h2>Comments</h2>
+            <label class="small muted">Employee self-assessment</label><textarea rows="3" style="width:100%;margin:4px 0 12px">Exceeded revenue on assigned accounts; new-logo pipeline slipped due to two delayed tenders moving into Q4.</textarea>
+            <label class="small muted">Manager feedback</label><textarea rows="3" style="width:100%;margin:4px 0 12px" placeholder="Add feedback…"></textarea>
+            <div class="toolbar"><button class="btn">Submit for review</button><button class="btn ghost">Save draft</button></div></div>
+        </div>
+        <div class="stack">
+          <div class="card" style="text-align:center"><h2>Overall result</h2>
+            <div class="gauge"><svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
+              <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--${status(ov) === "green" ? "green" : status(ov) === "amber" ? "amber" : "red"})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 70 70)"/></svg>
+              <div class="gv"><b>${ov.toFixed(1)}%</b><span class="muted small">of target</span></div></div>
+            <p style="margin:8px 0 0"><strong>${"★".repeat(stars)}${"☆".repeat(5 - stars)}</strong><br>${rlabel}</p>
+            <table class="small" style="margin-top:12px"><tr><td>KPI score × 70%</td><td class="num">${(ks * 0.7).toFixed(1)}</td></tr><tr><td>Competencies × 30%</td><td class="num">${(cs * 0.3).toFixed(1)}</td></tr><tr><td><b>Overall</b></td><td class="num"><b>${ov.toFixed(1)}</b></td></tr></table></div>
+          <div class="card"><h2>Review cycle</h2><ul class="timeline small">
+            <li class="done"><span class="tick"></span><div><b>Goal setting</b><br><span class="muted">Approved 15 Jan 2026</span></div></li>
+            <li class="done"><span class="tick"></span><div><b>Mid-year check-in</b><br><span class="muted">Completed 8 Jul 2026</span></div></li>
+            <li class="now"><span class="tick"></span><div><b>Q3 self-assessment</b><br><span class="muted">Due 15 Dec 2026</span></div></li>
+            <li><span class="tick"></span><div><b>Year-end calibration</b><br><span class="muted">Jan 2027</span></div></li></ul></div>
+          <div class="card"><h2>Rating scale</h2><table class="small"><tbody>
+            <tr><td>5 Outstanding</td><td class="num">≥110%</td></tr><tr><td>4 Exceeds</td><td class="num">100–109%</td></tr><tr><td>3 Meets</td><td class="num">90–99%</td></tr><tr><td>2 Partially meets</td><td class="num">75–89%</td></tr><tr><td>1 Below</td><td class="num">&lt;75%</td></tr></tbody></table></div>
+        </div>
+      </div>`;
+    $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
+  };
+
+  pages.cascade = function () {
+    const focus = qs("o");
+    const node = (lvl, label, v, extra = "") => `<div class="node"><span class="lvl">${lvl}</span><span class="grow">${label}</span>${extra}${v != null ? pill(v) : ""}</div>`;
+    const tree = D.perspectives.map((p) => `<li><details open><summary>${node("Perspective", `<b style="color:${p.color}">${p.name}</b>`, perspScore(p))}</summary><ul>
+      ${D.objectives.filter((o) => o.p === p.id).map((o) => `<li><details ${!focus || focus === o.id ? "open" : ""}><summary>${node("Objective", `<span class="tag">${o.id}</span> ${esc(o.name)}`, objScore(o), `<span class="muted small">${o.owner}</span>`)}</summary><ul>
+        ${kpisOf(o.id).map((k) => { const dks = allDeptKpis().filter((dk) => dk.parent === k.id);
+          return `<li><details open><summary>${node("Corp. KPI", esc(k.name), achievement(k), `<span class="muted small">${fmt(k.actual, k.unit)} / ${fmt(k.target, k.unit)}</span>`)}</summary><ul>
+          ${dks.map((dk) => { const iks = D.employees.flatMap((e) => e.kpis.filter((ik) => ik.parent === dk.id).map((ik) => ({ ...ik, e })));
+            return `<li><details open><summary>${node("Dept. KPI", `<a href="departments.html?d=${dk.dept.id}">${esc(dk.dept.name)}</a>: ${esc(dk.name)}`, achievement(dk))}</summary><ul>
+            ${iks.map((ik) => `<li>${node("Individual", `<a href="individual.html?e=${ik.e.id}">${esc(ik.e.name)}</a>: ${esc(ik.name)}`, achievement(ik))}</li>`).join("") || '<li class="muted small">No individual KPIs linked</li>'}
+            </ul></details></li>`; }).join("") || '<li class="muted small">Not cascaded to a department</li>'}
+          </ul></details></li>`; }).join("")}
+      </ul></details></li>`).join("")}
+    </ul></details></li>`).join("");
+    $("#app").innerHTML = `<div class="card"><div class="toolbar" style="margin-bottom:12px"><button class="btn ghost" id="ex">Expand all</button><button class="btn ghost" id="co">Collapse all</button></div><div class="tree"><ul>${tree}</ul></div></div>`;
+    $("#ex").onclick = () => document.querySelectorAll(".tree details").forEach((d) => (d.open = true));
+    $("#co").onclick = () => document.querySelectorAll(".tree details").forEach((d, i) => (d.open = d.parentElement.parentElement.parentElement.classList.contains("tree")));
+    if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    shell();
+    const fn = pages[document.body.dataset.page];
+    if (fn) fn();
+  });
+})();
