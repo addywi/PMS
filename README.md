@@ -13,6 +13,7 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 | 2 · Corporate KPIs | `kpis.html` | Corporate scorecard: KPIs per objective with weight, target, actual, polarity, frequency. Filter by perspective, status or name |
 | 3 · Department | `departments.html?d=SAL` | Department scorecard, each KPI linked to the corporate KPI and objective it supports, plus the team's results |
 | 4 · Individual | `individual.html?e=E214` | Personal KPIs with line of sight to strategy (70%), competency ratings (30%), overall rating, review cycle and comments |
+| Organisation | `org-structure.html` | Org chart: CEO → divisions → departments → team members, each box coloured by its score and linking to its scorecard |
 | Alignment | `cascade.html` | Collapsible tree: perspective → objective → corporate KPI → department KPI → individual KPI |
 
 ## Scoring rules used in the mockup
@@ -27,7 +28,7 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 ## Files
 
 ```
-index.html, strategy-map.html, kpis.html, departments.html, individual.html, cascade.html
+index.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
 assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
 assets/app.js     scoring helpers and page renderers
 assets/styles.css styles (light and dark mode)

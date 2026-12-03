@@ -9,6 +9,7 @@ window.PMS = {
     { id: "INT", name: "Internal Process", color: "var(--p-int)" },
     { id: "LRN", name: "Learning & Growth", color: "var(--p-lrn)" }
   ],
+  ceo: { name: "Elena Rossi", title: "Chief Executive Officer" },
   vision: "Become the region's most trusted supplier by 2028",
   objectives: [
     { id: "F1", p: "FIN", name: "Grow revenue", owner: "CEO", drivers: ["C1", "C2"] },
@@ -41,35 +42,35 @@ window.PMS = {
     { id: "K-L3a", obj: "L3", name: "Processes automated", unit: "#", target: 12, actual: 9, polarity: "up", weight: 100, freq: "Quarterly" }
   ],
   departments: [
-    { id: "SAL", name: "Sales & Marketing", head: "Maya Chen", kpis: [
+    { id: "SAL", division: "Commercial", name: "Sales & Marketing", head: "Maya Chen", kpis: [
       { id: "D-SAL1", parent: "K-F1a", name: "Regional sales", unit: "$M", target: 85, actual: 81, polarity: "up", weight: 40 },
       { id: "D-SAL2", parent: "K-C1a", name: "New accounts won", unit: "#", target: 240, actual: 251, polarity: "up", weight: 30 },
       { id: "D-SAL3", parent: "K-C2a", name: "Account NPS", unit: "pts", target: 45, actual: 43, polarity: "up", weight: 20 },
       { id: "D-SAL4", parent: "K-L1a", name: "Sales training hours / rep", unit: "h", target: 30, actual: 32, polarity: "up", weight: 10 }
     ]},
-    { id: "OPS", name: "Operations", head: "Daniel Okafor", kpis: [
+    { id: "OPS", division: "Supply Chain", name: "Operations", head: "Daniel Okafor", kpis: [
       { id: "D-OPS1", parent: "K-I1a", name: "On-time shipment", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 40 },
       { id: "D-OPS2", parent: "K-I2a", name: "Fulfilment cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 35 },
       { id: "D-OPS3", parent: "K-L3a", name: "Warehouse processes automated", unit: "#", target: 5, actual: 4, polarity: "up", weight: 25 }
     ]},
-    { id: "SVC", name: "Customer Service", head: "Priya Nair", kpis: [
+    { id: "SVC", division: "Customer Operations", name: "Customer Service", head: "Priya Nair", kpis: [
       { id: "D-SVC1", parent: "K-I3a", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 45 },
       { id: "D-SVC2", parent: "K-C2b", name: "Churn from service issues", unit: "%", target: 3, actual: 3.8, polarity: "down", weight: 30 },
       { id: "D-SVC3", parent: "K-L1b", name: "Certified agents", unit: "%", target: 70, actual: 66, polarity: "up", weight: 25 }
     ]},
-    { id: "FNC", name: "Finance", head: "Tom Becker", kpis: [
+    { id: "FNC", division: "Corporate Services", name: "Finance", head: "Tom Becker", kpis: [
       { id: "D-FNC1", parent: "K-F2a", name: "Budget variance", unit: "%", target: 2, actual: 1.6, polarity: "down", weight: 50 },
       { id: "D-FNC2", parent: "K-F2b", name: "Overhead cost / revenue", unit: "%", target: 11, actual: 11.4, polarity: "down", weight: 30 },
       { id: "D-FNC3", parent: "K-L3a", name: "Finance processes automated", unit: "#", target: 4, actual: 3, polarity: "up", weight: 20 }
     ]},
-    { id: "HRD", name: "People & Culture", head: "Sara Lindqvist", kpis: [
+    { id: "HRD", division: "Corporate Services", name: "People & Culture", head: "Sara Lindqvist", kpis: [
       { id: "D-HRD1", parent: "K-L2a", name: "Engagement score", unit: "%", target: 75, actual: 72, polarity: "up", weight: 40 },
       { id: "D-HRD2", parent: "K-L2b", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 35 },
       { id: "D-HRD3", parent: "K-L1a", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 25 }
     ]}
   ],
   employees: [
-    { id: "E101", name: "Maya Chen", title: "Head of Sales & Marketing", dept: "SAL", manager: "CEO",
+    { id: "E101", name: "Maya Chen", title: "Head of Sales & Marketing", dept: "SAL", manager: "Elena Rossi",
       kpis: [
         { parent: "D-SAL1", name: "Regional sales", unit: "$M", target: 85, actual: 81, polarity: "up", weight: 40 },
         { parent: "D-SAL2", name: "New accounts won", unit: "#", target: 240, actual: 251, polarity: "up", weight: 35 },

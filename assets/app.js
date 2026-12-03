@@ -55,6 +55,7 @@
     ["kpis.html", "Corporate scorecard"],
     ["departments.html", "Department scorecards"],
     ["individual.html", "Individual scorecards"],
+    ["org-structure.html", "Organisation"],
     ["cascade.html", "Cascade"]
   ];
   function shell() {
@@ -259,6 +260,32 @@
         </div>
       </div>`;
     $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
+  };
+
+  pages.orgStructure = function () {
+    const card = (cls, name, role, score, href, extra = "") => `<a class="org-node ${cls} st-${status(score)}" href="${href}">
+      <span class="avatar sm">${initials(name)}</span><span class="org-text"><b>${esc(name)}</b><span class="muted small">${esc(role)}</span>${extra}</span>
+      ${score != null ? pill(score) : ""}</a>`;
+    const divisions = [...new Set(D.departments.map((d) => d.division))];
+    const people = D.employees.length + D.departments.filter((d) => !D.employees.some((e) => e.name === d.head)).length + 1;
+    const team = (d) => D.employees.filter((e) => e.dept === d.id && e.name !== d.head);
+    const headEmp = (d) => D.employees.find((e) => e.name === d.head);
+    const deptLi = (d) => { const he = headEmp(d), t = team(d);
+      return `<li>${card("dept", d.head, "Head of department", deptScore(d), `departments.html?d=${d.id}`, `<span class="small"><span class="tag">${d.id}</span> ${esc(d.name)}</span>`)}
+        ${t.length ? `<ul>${t.map((e) => `<li>${card("person", e.name, e.title, empOverall(e), `individual.html?e=${e.id}`)}</li>`).join("")}</ul>` : ""}</li>`; };
+    $("#app").innerHTML = `
+      <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="card"><div class="stat-label">Divisions</div><div class="stat-value">${divisions.length}</div></div>
+        <div class="card"><div class="stat-label">Departments</div><div class="stat-value">${D.departments.length}</div></div>
+        <div class="card"><div class="stat-label">People shown</div><div class="stat-value">${people}</div><span class="muted small">${D.employees.length} with individual scorecards</span></div>
+        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${orgScore().toFixed(1)}%</div>${pill(orgScore(), statusLabel[status(orgScore())])}</div>
+      </div>
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:8px"><span class="legend"><span>Colour shows each unit's score: department scorecard for heads, overall rating for individuals.</span><span>Click a box to open its scorecard.</span></span></div>
+        <div class="org-scroll"><div class="org"><ul><li>${card("ceo", D.ceo.name, D.ceo.title, orgScore(), "index.html")}
+          <ul>${divisions.map((v) => `<li><div class="org-div">${esc(v)}</div><ul>${D.departments.filter((d) => d.division === v).map(deptLi).join("")}</ul></li>`).join("")}</ul>
+        </li></ul></div></div>
+      </div>`;
   };
 
   pages.cascade = function () {
