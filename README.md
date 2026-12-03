@@ -14,6 +14,7 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 | 3 · Department | `departments.html?d=SAL` | Department scorecard, each KPI linked to the corporate KPI and objective it supports, plus the team's results |
 | 4 · Individual | `individual.html?e=E214` | Personal KPIs with line of sight to strategy (70%), competency ratings (30%), overall rating, review cycle and comments |
 | Organisation | `org-structure.html` | Org chart: CEO → divisions → departments → team members, each box coloured by its score and linking to its scorecard |
+| Administration | `manage.html` | Add, edit and delete objectives, corporate KPIs, departments, department KPIs, people and individual KPIs. Also export, import and reset the data |
 | Alignment | `cascade.html` | Collapsible tree: perspective → objective → corporate KPI → department KPI → individual KPI |
 
 ## Scoring rules used in the mockup
@@ -31,7 +32,17 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 index.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
 assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
 assets/app.js     scoring helpers and page renderers
+assets/admin.js   Manage page (add / edit / delete forms)
 assets/styles.css styles (light and dark mode)
 ```
 
-All numbers come from `assets/data.js`. Edit it to try your own objectives, KPIs, departments and people; every page recalculates. Each department KPI has a `parent` (corporate KPI id) and each individual KPI a `parent` (department KPI id), which is what builds the cascade.
+## Adding, editing and deleting
+
+Use **⚙ Manage** in the top menu. Each level of the cascade has its own tab with **+ Add**, **✎ Edit** and **🗑 Delete**. The department and individual scorecards also have quick edit buttons.
+
+- Changes are saved in your browser (localStorage) and every page updates straight away. The footer shows when you're looking at edited data.
+- You can't delete an item that other items still link to (for example, an objective that has KPIs). The dialog lists what to move or delete first, so the cascade never breaks.
+- IDs are fixed once created because other levels point to them.
+- **Export JSON** downloads your data, **Import JSON** loads it back, and **Reset to sample data** clears your edits.
+
+All sample numbers come from `assets/data.js`. Edit it to try your own objectives, KPIs, departments and people; every page recalculates. Each department KPI has a `parent` (corporate KPI id) and each individual KPI a `parent` (department KPI id), which is what builds the cascade.

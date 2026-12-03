@@ -1,6 +1,14 @@
 /* PMS mockup – shared helpers and page renderers (no dependencies). */
 (function () {
+  /* Edits made on the Manage page are kept in this browser and override data.js. */
+  const STORE = "pms-data-v1";
+  const DEFAULTS = JSON.parse(JSON.stringify(window.PMS));
+  try { const saved = localStorage.getItem(STORE); if (saved) Object.assign(window.PMS, JSON.parse(saved)); } catch (e) { /* storage unavailable */ }
   const D = window.PMS;
+  const n1 = (v) => (v == null || isNaN(v) ? "–" : v.toFixed(1));
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(D)); return true; } catch (e) { return false; } }
+  function reset() { try { localStorage.removeItem(STORE); } catch (e) {} Object.keys(D).forEach((k) => delete D[k]); Object.assign(D, JSON.parse(JSON.stringify(DEFAULTS))); }
+  function isEdited() { try { return !!localStorage.getItem(STORE); } catch (e) { return false; } }
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -36,10 +44,10 @@
   const orgScore = () => avg(D.perspectives.map(perspScore));
   const deptScore = (d) => weighted(d.kpis, achievement);
   const empKpiScore = (e) => weighted(e.kpis, achievement);
-  const empCompScore = (e) => avg(e.competencies.map((c) => c[1])) / 5 * 100;
-  const empOverall = (e) => empKpiScore(e) * 0.7 + empCompScore(e) * 0.3;
+  const empCompScore = (e) => { const a = avg((e.competencies || []).map((c) => c[1])); return a == null ? null : a / 5 * 100; };
+  const empOverall = (e) => { const k = empKpiScore(e); return k == null ? null : k * 0.7 + (empCompScore(e) || 0) * 0.3; };
   function avg(a) { const v = a.filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
-  const rating = (v) => (v >= 110 ? [5, "Outstanding"] : v >= 100 ? [4, "Exceeds"] : v >= 90 ? [3, "Meets"] : v >= 75 ? [2, "Partially meets"] : [1, "Below"]);
+  const rating = (v) => (v == null ? [0, "Not rated"] : v >= 110 ? [5, "Outstanding"] : v >= 100 ? [4, "Exceeds"] : v >= 90 ? [3, "Meets"] : v >= 75 ? [2, "Partially meets"] : [1, "Below"]);
 
   const byId = (arr, id) => arr.find((x) => x.id === id);
   const allDeptKpis = () => D.departments.flatMap((d) => d.kpis.map((k) => ({ ...k, dept: d })));
@@ -52,11 +60,12 @@
   const PAGES = [
     ["index.html", "Dashboard"],
     ["strategy-map.html", "Strategy map"],
-    ["kpis.html", "Corporate scorecard"],
-    ["departments.html", "Department scorecards"],
-    ["individual.html", "Individual scorecards"],
+    ["kpis.html", "Corporate KPIs"],
+    ["departments.html", "Departments"],
+    ["individual.html", "Individuals"],
     ["org-structure.html", "Organisation"],
-    ["cascade.html", "Cascade"]
+    ["cascade.html", "Cascade"],
+    ["manage.html", "⚙ Manage"]
   ];
   function shell() {
     const here = location.pathname.split("/").pop() || "index.html";
@@ -68,7 +77,7 @@
       <span class="period">${esc(D.period)}</span></div>`;
     document.body.prepend(header);
     const f = document.createElement("footer");
-    f.textContent = "Static mockup with sample data. Scores: achievement capped at 120%, green ≥100%, amber ≥90%, red <90%.";
+    f.innerHTML = (isEdited() ? 'Showing your edited data, saved in this browser · <a href="manage.html">Manage</a><br>' : "Static mockup with sample data · ") + "Scores: achievement capped at 120%, green ≥100%, amber ≥90%, red <90%.";
     document.body.append(f);
   }
 
@@ -84,8 +93,8 @@
     const depts = D.departments.map((d) => ({ d, s: deptScore(d) })).sort((a, b) => b.s - a.s);
     $("#app").innerHTML = `
       <div class="grid grid-4">
-        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${org.toFixed(1)}%</div>${pill(org, statusLabel[status(org)])}</div>
-        ${D.perspectives.map((p) => { const s = perspScore(p); return `<div class="card" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${s.toFixed(1)}%</div>${bar(s)}</div>`; }).join("")}
+        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${n1(org)}%</div>${pill(org, statusLabel[status(org)])}</div>
+        ${D.perspectives.map((p) => { const s = perspScore(p); return `<div class="card" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${n1(s)}%</div>${bar(s)}</div>`; }).join("")}
       </div>
       <div class="grid grid-2" style="margin-top:16px">
         <div class="card"><h2>Strategic objectives</h2>
@@ -121,7 +130,9 @@
       svg.querySelectorAll("path.l").forEach((p) => p.remove());
       const sel = $(".obj.selected")?.dataset.id;
       D.objectives.forEach((o) => o.drivers.forEach((from) => {
-        const a = $(`.obj[data-id="${from}"]`).getBoundingClientRect(), b = $(`.obj[data-id="${o.id}"]`).getBoundingClientRect();
+        const ea = $(`.obj[data-id="${from}"]`), eb = $(`.obj[data-id="${o.id}"]`);
+        if (!ea || !eb) return;
+        const a = ea.getBoundingClientRect(), b = eb.getBoundingClientRect();
         const x1 = a.left + a.width / 2 - box.left, y1 = a.top - box.top, x2 = b.left + b.width / 2 - box.left, y2 = b.bottom - box.top;
         const my = (y1 + y2) / 2;
         const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -153,7 +164,8 @@
     };
     document.querySelectorAll(".obj").forEach((el) => { el.onclick = () => select(el.dataset.id); el.onkeydown = (e) => e.key === "Enter" && select(el.dataset.id); });
     window.addEventListener("resize", drawLinks);
-    select(qs("o") || "F1");
+    const first = byId(D.objectives, qs("o")) || D.objectives[0];
+    if (first) select(first.id); else $("#panel").innerHTML = '<p class="muted">No objectives yet. <a href="manage.html?t=objectives">Add one</a>.</p>';
   };
 
   pages.kpis = function () {
@@ -184,14 +196,16 @@
 
   pages.departments = function () {
     const d = byId(D.departments, qs("d")) || D.departments[0];
+    if (!d) { $("#app").innerHTML = '<div class="card muted">No departments yet. <a href="manage.html?t=departments">Add one</a>.</div>'; return; }
     const s = deptScore(d);
     const team = D.employees.filter((e) => e.dept === d.id);
     const tw = d.kpis.reduce((a, k) => a + k.weight, 0);
     $("#app").innerHTML = `
       <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="dsel">Department</label>
-        <select id="dsel">${D.departments.map((x) => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+        <select id="dsel">${D.departments.map((x) => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <a class="btn ghost" style="margin-left:auto" href="manage.html?t=deptKpis&f=${d.id}">✎ Edit department KPIs</a><a class="btn" href="manage.html?t=deptKpis&f=${d.id}&add=1">+ Add KPI</a></div>
       <div class="grid grid-4" style="margin-bottom:16px">
-        <div class="card"><div class="stat-label">Department score</div><div class="stat-value">${s.toFixed(1)}%</div>${pill(s, statusLabel[status(s)])}</div>
+        <div class="card"><div class="stat-label">Department score</div><div class="stat-value">${n1(s)}%</div>${pill(s, statusLabel[status(s)])}</div>
         <div class="card"><div class="stat-label">Head of department</div><div class="stat-value" style="font-size:18px">${esc(d.head)}</div><span class="muted small">${team.length} people with scorecards</span></div>
         <div class="card"><div class="stat-label">KPIs</div><div class="stat-value">${d.kpis.length}</div><span class="muted small">Weights total ${tw}%</span></div>
         <div class="card"><div class="stat-label">Corporate objectives supported</div><div class="stat-value">${new Set(d.kpis.map((k) => byId(D.kpis, k.parent).obj)).size}</div><span class="muted small">of ${D.objectives.length}</span></div>
@@ -201,18 +215,19 @@
         <tbody>${d.kpis.map((k) => { const a = achievement(k), pk = byId(D.kpis, k.parent), o = byId(D.objectives, pk.obj), p = persp(o.p);
           return `<tr><td><span class="tag">${k.id}</span> ${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
           <td class="small"><span style="color:${p.color}">●</span> ${esc(pk.name)} › <a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a></td>
-          <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td class="num">${(a * k.weight / tw).toFixed(1)}</td></tr>`; }).join("")}</tbody>
-        <tfoot><tr><td colspan="2">Total</td><td class="num">${tw}%</td><td colspan="3"></td><td class="num">${s.toFixed(1)}</td></tr></tfoot>
+          <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td class="num">${n1((a * k.weight / tw))}</td></tr>`; }).join("")}</tbody>
+        <tfoot><tr><td colspan="2">Total</td><td class="num">${tw}%</td><td colspan="3"></td><td class="num">${n1(s)}</td></tr></tfoot>
       </table></div></div>
       <div class="card" style="margin-top:16px"><h2>Team scorecards</h2>
         ${team.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th class="num">KPI score</th><th class="num">Overall</th><th>Rating</th></tr></thead><tbody>
-        ${team.map((e) => { const o = empOverall(e); return `<tr><td><a href="individual.html?e=${e.id}">${esc(e.name)}</a></td><td class="muted">${esc(e.title)}</td><td class="num">${pill(empKpiScore(e))}</td><td class="num">${o.toFixed(1)}%</td><td>${rating(o)[1]}</td></tr>`; }).join("")}
+        ${team.map((e) => { const o = empOverall(e); return `<tr><td><a href="individual.html?e=${e.id}">${esc(e.name)}</a></td><td class="muted">${esc(e.title)}</td><td class="num">${pill(empKpiScore(e))}</td><td class="num">${n1(o)}%</td><td>${rating(o)[1]}</td></tr>`; }).join("")}
         </tbody></table></div>` : '<p class="muted">No individual scorecards yet.</p>'}</div>`;
     $("#dsel").onchange = (e) => (location.search = "?d=" + e.target.value);
   };
 
   pages.individual = function () {
-    const e = byId(D.employees, qs("e")) || D.employees[1];
+    const e = byId(D.employees, qs("e")) || D.employees[1] || D.employees[0];
+    if (!e) { $("#app").innerHTML = '<div class="card muted">No people yet. <a href="manage.html?t=people">Add one</a>.</div>'; return; }
     const d = byId(D.departments, e.dept);
     const ks = empKpiScore(e), cs = empCompScore(e), ov = empOverall(e), [stars, rlabel] = rating(ov);
     const tw = e.kpis.reduce((a, k) => a + k.weight, 0);
@@ -220,7 +235,8 @@
     $("#app").innerHTML = `
       <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="esel">Employee</label>
         <select id="esel">${D.employees.map((x) => `<option value="${x.id}" ${x.id === e.id ? "selected" : ""}>${esc(x.name)}, ${esc(x.title)}</option>`).join("")}</select>
-        <button class="btn ghost" onclick="window.print()" style="margin-left:auto">Print</button></div>
+        <a class="btn ghost" style="margin-left:auto" href="manage.html?t=indKpis&f=${e.id}">✎ Edit KPIs</a><a class="btn ghost" href="manage.html?t=people&edit=${e.id}">✎ Edit profile</a>
+        <button class="btn ghost" onclick="window.print()">Print</button></div>
       <div class="grid grid-side">
         <div class="stack">
           <div class="card"><div class="profile"><div class="avatar">${initials(e.name)}</div><div>
@@ -231,12 +247,12 @@
               return `<tr><td>${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
               <td class="small muted">${esc(dk.name)} › ${esc(ck.name)} › <span style="color:${p.color}">●</span> <a href="strategy-map.html?o=${o.id}">${o.id}</a></td>
               <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td></tr>`; }).join("")}</tbody>
-            <tfoot><tr><td>KPI score</td><td></td><td class="num">${tw}%</td><td colspan="2"></td><td class="num">${ks.toFixed(1)}%</td></tr></tfoot>
+            <tfoot><tr><td>KPI score</td><td></td><td class="num">${tw}%</td><td colspan="2"></td><td class="num">${n1(ks)}%</td></tr></tfoot>
           </table></div></div>
           <div class="card"><h2>Part B · Competencies (30%)</h2><div class="table-wrap"><table>
             <thead><tr><th>Competency</th><th>Manager rating (1–5)</th><th class="num">Score</th></tr></thead>
             <tbody>${e.competencies.map(([n, r]) => `<tr><td>${esc(n)}</td><td><span class="dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= r ? "on" : ""}"></i>`).join("")}</span></td><td class="num">${r}/5</td></tr>`).join("")}</tbody>
-            <tfoot><tr><td>Competency score</td><td></td><td class="num">${cs.toFixed(1)}%</td></tr></tfoot>
+            <tfoot><tr><td>Competency score</td><td></td><td class="num">${n1(cs)}%</td></tr></tfoot>
           </table></div></div>
           <div class="card"><h2>Comments</h2>
             <label class="small muted">Employee self-assessment</label><textarea rows="3" style="width:100%;margin:4px 0 12px">Exceeded revenue on assigned accounts; new-logo pipeline slipped due to two delayed tenders moving into Q4.</textarea>
@@ -247,9 +263,9 @@
           <div class="card" style="text-align:center"><h2>Overall result</h2>
             <div class="gauge"><svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
               <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--${status(ov) === "green" ? "green" : status(ov) === "amber" ? "amber" : "red"})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 70 70)"/></svg>
-              <div class="gv"><b>${ov.toFixed(1)}%</b><span class="muted small">of target</span></div></div>
+              <div class="gv"><b>${n1(ov)}%</b><span class="muted small">of target</span></div></div>
             <p style="margin:8px 0 0"><strong>${"★".repeat(stars)}${"☆".repeat(5 - stars)}</strong><br>${rlabel}</p>
-            <table class="small" style="margin-top:12px"><tr><td>KPI score × 70%</td><td class="num">${(ks * 0.7).toFixed(1)}</td></tr><tr><td>Competencies × 30%</td><td class="num">${(cs * 0.3).toFixed(1)}</td></tr><tr><td><b>Overall</b></td><td class="num"><b>${ov.toFixed(1)}</b></td></tr></table></div>
+            <table class="small" style="margin-top:12px"><tr><td>KPI score × 70%</td><td class="num">${n1((ks * 0.7))}</td></tr><tr><td>Competencies × 30%</td><td class="num">${n1((cs * 0.3))}</td></tr><tr><td><b>Overall</b></td><td class="num"><b>${n1(ov)}</b></td></tr></table></div>
           <div class="card"><h2>Review cycle</h2><ul class="timeline small">
             <li class="done"><span class="tick"></span><div><b>Goal setting</b><br><span class="muted">Approved 15 Jan 2026</span></div></li>
             <li class="done"><span class="tick"></span><div><b>Mid-year check-in</b><br><span class="muted">Completed 8 Jul 2026</span></div></li>
@@ -278,7 +294,7 @@
         <div class="card"><div class="stat-label">Divisions</div><div class="stat-value">${divisions.length}</div></div>
         <div class="card"><div class="stat-label">Departments</div><div class="stat-value">${D.departments.length}</div></div>
         <div class="card"><div class="stat-label">People shown</div><div class="stat-value">${people}</div><span class="muted small">${D.employees.length} with individual scorecards</span></div>
-        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${orgScore().toFixed(1)}%</div>${pill(orgScore(), statusLabel[status(orgScore())])}</div>
+        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${n1(orgScore())}%</div>${pill(orgScore(), statusLabel[status(orgScore())])}</div>
       </div>
       <div class="card">
         <div class="toolbar" style="margin-bottom:8px"><span class="legend"><span>Colour shows each unit's score: department scorecard for heads, overall rating for individuals.</span><span>Click a box to open its scorecard.</span></span></div>
@@ -307,6 +323,8 @@
     $("#co").onclick = () => document.querySelectorAll(".tree details").forEach((d, i) => (d.open = d.parentElement.parentElement.parentElement.classList.contains("tree")));
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
+
+  window.PMSApp = { D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {
     shell();
