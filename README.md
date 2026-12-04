@@ -43,11 +43,12 @@ Manage › Setup › **Financial years** adds, edits and deletes years. **Roll o
 
 ## Excel import and export
 
-In **⚙ Manage › Data**:
+**Scorecard KPI template.** On each level under **⚙ Manage › Scorecard KPIs**, **⬇ Excel template** downloads the scorecard KPIs only: that level or all five levels, for the year you're viewing or all years. Each row is one KPI in one year: year, level, owner, KPI ID and name, unit, direction, weight, target and an actual for Q1–Q4. Fill it in and use **⬆ Import KPI data** on the same page.
 
-- **⬇ KPI data template** downloads an Excel workbook with one row per KPI per financial year (all five levels): year, level, owner, KPI ID and name, unit, direction, weight, target and an actual for Q1–Q4, pre-filled with today's data.
+**Full data.** In **⚙ Manage › Data**:
+
 - **⬇ Export Excel** downloads everything: the same KPI data sheet plus sheets for financial years, objectives, organisation, people and the strategic plan. A hidden `_pms` sheet holds an exact copy so the file can be imported back without loss.
-- **⬆ Import Excel** reads a filled-in template or a full export. Before anything is saved it shows how many rows change, every change (old → new) and any rows that can't be imported (unknown year or KPI, closed year, numbers missing or out of order). Rows with problems are skipped.
+- **⬆ Import Excel** reads a full export (or a KPI template). Before anything is saved, every import shows how many rows change, every change (old → new) and any rows that can't be imported (unknown year or KPI, closed year, numbers missing or out of order). Rows with problems are skipped.
 
 Excel support uses [SheetJS](https://sheetjs.com) 0.18.5, included in `assets/vendor/` so the mockup also works offline.
 

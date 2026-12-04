@@ -287,6 +287,7 @@
     D.years.forEach((o) => { if (o !== y && o.status === "Active") { o.status = "Closed"; lastNote = ` ${o.id} is now closed.`; } });
   }
   /* Tabs whose data belongs to a financial year (locked when that year is closed). */
+  const KPI_LEVEL = { kpis: "corporate", dirKpis: "director", deptKpis: "department", unitKpis: "unit", indKpis: "individual" };
   const YEAR_TABS = ["objectives", "dirObjs", "deptObjs", "directorates", "departments", "units", "people", "kpis", "dirKpis", "deptKpis", "unitKpis", "indKpis"];
   const locked = (t) => YEAR_TABS.includes(t) && A.viewYear()?.status === "Closed";
 
@@ -340,6 +341,13 @@
     $("#tools").innerHTML = `
       ${E.filter ? `<select id="flt"><option value="">All ${E.filterName || ""}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
+      ${KPI_LEVEL[tab] ? `<span class="xl-tools"><details class="xl-menu"><summary class="btn ghost">⬇ Excel template ▾</summary><div class="xl-pop">
+          <button data-tpl="level-year">${esc(A.LV[KPI_LEVEL[tab]].name)} KPIs · ${esc(D.year)}</button>
+          <button data-tpl="level-all">${esc(A.LV[KPI_LEVEL[tab]].name)} KPIs · all years</button>
+          <button data-tpl="all-year">All five levels · ${esc(D.year)}</button>
+          <button data-tpl="all-all">All five levels · all years</button>
+          <p class="muted small">Targets, weights and Q1–Q4 actuals for each scorecard KPI. Fill it in, then use Import.</p></div></details>
+        <label class="btn ghost" style="cursor:pointer" title="Import a filled-in KPI template">⬆ Import KPI data<input type="file" id="kimp" accept=".xlsx,.xls" hidden></label></span>` : ""}
       ${E.noAdd || locked(tab) ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
     const vy = A.viewYear();
     $("#note").innerHTML = (locked(tab) ? `<span class="lock-note">🔒 <span>${esc(vy.id)} is closed, so its ${esc(E.title)} are read-only.</span><button class="btn ghost sm" id="reopen">Reopen ${esc(vy.id)} for editing</button></span>`
@@ -359,6 +367,19 @@
     }));
     $("#fold").onclick = () => { rail = !rail; pref("pms-manage-rail", rail ? "1" : "0"); draw(); };
     if ($("#add")) $("#add").onclick = () => openForm(null);
+    /* Scorecard KPI template (download) and import, on each KPI level. */
+    document.querySelectorAll("[data-tpl]").forEach((b) => (b.onclick = () => {
+      const X = window.PMSExcel; if (!X || !X.ready()) return toast("The Excel library didn't load.");
+      const [lv, yr] = b.dataset.tpl.split("-");
+      const what = X.downloadTemplate({ level: lv === "level" ? KPI_LEVEL[tab] : null, year: yr === "year" ? D.year : null });
+      b.closest("details").open = false; toast(`Template downloaded: ${what}.`);
+    }));
+    if ($("#kimp")) $("#kimp").onchange = async (e) => {
+      const X = window.PMSExcel, file = e.target.files[0]; e.target.value = "";
+      if (!file || !X || !X.ready()) return;
+      try { const r = await X.read(file); if (!r.hasKpiSheet) throw new Error("This file has no “KPI data” sheet. Download the template from this page."); importReview(file.name, { ...r, restore: null }); }
+      catch (err) { toast(err.message || "That file couldn't be read as Excel."); }
+    };
     $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
     const find = (key) => E.rows().find((r) => E.key(r) === key);
@@ -467,16 +488,16 @@
           <div class="table-wrap" id="list"></div>
         </div>
       </div>
-      <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export to Excel to keep a copy, or fill in KPI targets and actuals in the template and import it back.</span></div>
-        <span style="margin-left:auto"></span><button class="btn ghost" id="tpl" title="Excel sheet with every KPI, its target and an actual for each quarter">⬇ KPI data template</button><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
+      <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export everything to Excel to keep a copy, and import it back here. The KPI target and actual template is under Scorecard KPIs.</span></div>
+        <span style="margin-left:auto"></span><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
       <dialog id="dlg"></dialog><div id="toast" role="status"></div>`;
     const X = window.PMSExcel, noXL = () => (X && X.ready() ? false : (toast("The Excel library didn't load."), true));
     /* The menu is an app-style panel flush with the left edge of the window, outside the centred page. */
     const side = document.createElement("aside"); side.className = "mg-nav"; side.id = "tabs"; side.setAttribute("aria-label", "What to manage");
     document.querySelector("main").before(side);
     document.body.classList.add("mg-app");
+    document.addEventListener("click", (e) => document.querySelectorAll(".xl-menu[open]").forEach((m) => !m.contains(e.target) && m.removeAttribute("open")));
     $("#exp").onclick = () => { if (!noXL()) { X.exportAll(); toast("Exported to Excel."); } };
-    $("#tpl").onclick = () => { if (!noXL()) { X.downloadTemplate(); toast("KPI data template downloaded."); } };
     $("#imp").onchange = async (e) => {
       const file = e.target.files[0]; e.target.value = "";
       if (!file || noXL()) return;

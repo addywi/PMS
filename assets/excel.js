@@ -17,9 +17,10 @@
     while (vals.length < 4) vals.push(null);
     return vals;
   }
-  function kpiRows() {
+  /* Scorecard KPI rows only; optionally one level and/or one year. */
+  function kpiRows({ level, year } = {}) {
     const rows = [];
-    D.years.forEach((y) => A.withYear(y.id, () => A.allKpis().forEach(({ k, lv, ent }) => {
+    D.years.filter((y) => !year || y.id === year).forEach((y) => A.withYear(y.id, () => A.allKpis().filter((x) => !level || x.lv.key === level).forEach(({ k, lv, ent }) => {
       const q = quartersOf(k, qn(y.quarter));
       rows.push([y.id, y.status, lv.name, lv.key === "corporate" ? "CORP" : ent.id, ent.name, k.id, k.name, k.unit, k.polarity === "down" ? "Lower is better" : "Higher is better", k.weight, k.target, ...q]);
     })));
@@ -32,7 +33,7 @@
     return ws;
   }
   const KPI_WIDTHS = [9, 11, 20, 10, 24, 12, 34, 6, 16, 9, 10, 10, 10, 10, 10];
-  const kpiSheet = () => sheet([COLS, ...kpiRows()], KPI_WIDTHS);
+  const kpiSheet = (scope) => sheet([COLS, ...kpiRows(scope)], KPI_WIDTHS);
   const howTo = (title) => [
     [title], [],
     ["How to use the KPI data sheet"],
@@ -50,11 +51,14 @@
   ];
   const save = (wb, name) => XLSX.writeFile(wb, name, { compression: true });
 
-  function downloadTemplate() {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, sheet(howTo(`${D.company} PMS · KPI data template`), [120, 60]), "Instructions");
-    XLSX.utils.book_append_sheet(wb, kpiSheet(), KPI_SHEET);
-    save(wb, `pms-kpi-template-${today()}.xlsx`);
+  /* Scorecard KPI template: the KPI data sheet first, then the instructions. */
+  function downloadTemplate(scope = {}) {
+    const lv = scope.level && A.LV[scope.level], wb = XLSX.utils.book_new();
+    const what = `${lv ? lv.name + " KPIs" : "Scorecard KPIs, all levels"} · ${scope.year || "all financial years"}`;
+    XLSX.utils.book_append_sheet(wb, kpiSheet(scope), KPI_SHEET);
+    XLSX.utils.book_append_sheet(wb, sheet(howTo(`${D.company} PMS · scorecard KPI template · ${what}`), [120, 60]), "Instructions");
+    save(wb, `pms-kpi-template-${lv ? lv.key : "all-levels"}-${scope.year || "all-years"}.xlsx`);
+    return what;
   }
 
   function exportAll() {
