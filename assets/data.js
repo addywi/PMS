@@ -2,7 +2,16 @@
    Cascade: strategic plan -> objective -> corporate KPI -> directorate KPI -> department KPI -> unit KPI -> individual KPI. */
 window.PMS = {
   company: "Acme Holdings",
-  period: "FY2026 · Q3",
+  period: "FY2026 · Q3", /* kept in step with the financial year being viewed */
+  /* Financial years. Scorecards, strategy maps and the organisation are kept per year;
+     the strategic plan (vision, values, themes, goals, initiatives) spans all years.
+     Exactly one year is Active; Planning years get targets set ahead; Closed years are read-only. */
+  years: [
+    { id: "FY2025", start: "2025-01-01", end: "2025-12-31", quarter: "Q4", status: "Closed" },
+    { id: "FY2026", start: "2026-01-01", end: "2026-12-31", quarter: "Q3", status: "Active" },
+    { id: "FY2027", start: "2027-01-01", end: "2027-12-31", quarter: "Q1", status: "Planning" }
+  ],
+  year: "FY2026", /* the year whose scorecards are loaded below; other years live in yearData */
   /* Balanced Scorecard perspectives. */
   perspectives: [
     { id: "FIN", name: "Financial", color: "var(--p-fin)" },

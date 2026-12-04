@@ -31,6 +31,16 @@ Strategic plan goal → Objective → Corporate KPI → Director KPI → Departm
 
 Director and department KPIs also have `obj`, the objective they measure on their own strategy map. Every KPI below corporate has a `parent` pointing to a KPI one level up (individuals in no unit, like department heads, can point straight at a department KPI). A KPI's perspective comes from the objective at the top of its chain.
 
+## Financial years
+
+Pick the year in the top-right corner of any page. Each financial year keeps its own scorecards, strategy maps and organisation; the strategic plan (vision, values, themes, goals, initiatives) spans all years.
+
+- **Active**: the current year. Only one year is active; making another year active closes the old one.
+- **Planning**: next year's targets, set ahead. Actuals stay blank until results come in.
+- **Closed**: final results, read-only. Reopen it from Manage if a correction is needed.
+
+Manage › Setup › **Financial years** adds, edits and deletes years. **Roll over** starts a new year from an existing one: it copies the organisation, objectives and KPIs, moves the targets by a percentage you choose, and clears the actuals. The sample data has FY2025 (closed), FY2026 (active) and FY2027 (planning).
+
 ## Scoring rules used in the mockup
 
 - **Achievement** = actual ÷ target (higher-is-better) or target ÷ actual (lower-is-better), capped at 120%.

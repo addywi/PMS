@@ -12,7 +12,7 @@
     { k: "unit", label: "Unit", type: "select", options: () => UNITS },
     { k: "polarity", label: "Polarity", type: "select", options: () => POL },
     { k: "target", label: "Target", type: "number" },
-    { k: "actual", label: "Actual", type: "number" },
+    { k: "actual", label: "Actual (blank if not in yet)", type: "number" },
     { k: "weight", label: "Weight (%)", type: "number" },
     { k: "history", label: "Previous quarters' actuals, oldest first (for trends and charts)", type: "list", full: 1 }
   ];
@@ -171,7 +171,50 @@
     indKpis: nestedKpis("individual", { title: "Individual KPIs", one: "individual KPI", ownerLabel: "Person", ownerPlural: "people", prefix: "I-", parentLevels: ["unit", "department"], parentLabel: "Supports unit or department KPI" })
   };
   const quarters = () => { const o = []; for (let y = D.plan.start; y <= D.plan.end; y++) for (let q = 1; q <= 4; q++) o.push([`${y}-Q${q}`, `${y} Q${q}`]); return o; };
+  /* Financial years: scorecards, strategy maps and the organisation are kept per year. */
+  const STATUSES = ["Planning", "Active", "Closed"].map((x) => [x, x]);
+  const yearKpis = (id) => A.withYear(id, () => A.allKpis().length) ?? 0;
+  const yearScore = (id) => A.withYear(id, () => A.orgScore());
   Object.assign(ENT, {
+    years: {
+      title: "Financial years", one: "financial year",
+      rows: () => D.years,
+      cols: [["Year", (r) => `<b>${esc(r.id)}</b>${r.id === D.year ? '<span class="yr-viewing">● viewing</span>' : ""}`], ["Status", (r) => `<span class="yr-status yr-${r.status.toLowerCase()}">${r.status}</span>`],
+        ["Runs", (r) => `${esc(r.start)} → ${esc(r.end)}`], ["Current quarter", (r) => esc(r.quarter)], ["KPIs", (r) => yearKpis(r.id), 1], ["Org score", (r) => pill(yearScore(r.id)), 1]],
+      fields: [
+        { k: "id", label: "Year name (e.g. FY2028)", req: 1, idField: 1 },
+        { k: "status", label: "Status", type: "select", options: () => STATUSES },
+        { k: "start", label: "Starts (YYYY-MM-DD)", req: 1 }, { k: "end", label: "Ends (YYYY-MM-DD)", req: 1 },
+        { k: "quarter", label: "Current quarter", type: "select", options: () => ["Q1", "Q2", "Q3", "Q4"].map((q) => [q, q]) },
+        { k: "copyFrom", label: "Start from", type: "select", addOnly: 1, options: () => [...D.years.map((y) => [y.id, `Copy ${y.id}: organisation, objectives, KPIs and targets`]), ["", "Organisation only (no objectives or KPIs yet)"]] },
+        { k: "uplift", label: "Change copied targets by (%)", type: "number", addOnly: 1 }
+      ],
+      blank: () => { const last = D.years[D.years.length - 1], y = Number((last?.id.match(/\d{4}/) || [new Date().getFullYear()])[0]) + 1; return { id: "FY" + y, status: "Planning", start: `${y}-01-01`, end: `${y}-12-31`, quarter: "Q1", copyFrom: (A.activeYear() || last).id, uplift: 5 }; },
+      key: (r) => r.id,
+      validate: (v, row) => {
+        if (!/\d{4}/.test(v.id)) return "The year name needs a 4-digit year, e.g. FY2028.";
+        const d = /^\d{4}-\d{2}-\d{2}$/; if (!d.test(v.start) || !d.test(v.end)) return "Use dates like 2028-01-01.";
+        if (v.end <= v.start) return "The year must end after it starts.";
+        const clash = D.years.find((y) => y.id !== (row && row.id) && v.start <= y.end && v.end >= y.start); if (clash) return `These dates overlap ${clash.id}.`;
+        if (row && row.status === "Active" && v.status !== "Active") return "One year must stay active. Make another year active instead.";
+        return "";
+      },
+      add: (v) => {
+        const { copyFrom, uplift, ...y } = v;
+        let snap;
+        if (copyFrom) snap = A.rollYear(A.yearSnapshot(copyFrom), uplift || 0);
+        else { snap = A.yearSnapshot(D.year); snap.objectives = []; snap.kpis = []; ["directorates", "departments", "units", "employees"].forEach((g) => snap[g].forEach((o) => { o.kpis = []; if (o.objectives) o.objectives = []; })); }
+        (D.yearData = D.yearData || {})[y.id] = snap;
+        D.years.push(y); D.years.sort((a, b) => a.start.localeCompare(b.start));
+        makeActive(y);
+      },
+      update: (r, v) => { Object.assign(byId(D.years, r.id), v); makeActive(byId(D.years, r.id)); A.syncPeriod(); },
+      depsIntro: (l) => `${l} can't be deleted while:`,
+      deps: (r) => [...(r.status === "Active" ? ["It's the active year. Make another year active first."] : []), ...(r.id === D.year ? ["You're viewing it. Switch to another year first."] : [])],
+      remove: (r) => { D.years.splice(D.years.indexOf(byId(D.years, r.id)), 1); delete D.yearData[r.id]; },
+      rowActions: (r) => `${r.id === D.year ? "" : `<button class="icon-btn" data-yview="${esc(r.id)}" title="Show this year on every page">👁 View</button>`}${r.status === "Active" ? "" : `<button class="icon-btn" data-yactive="${esc(r.id)}" title="Make this the active year">★ Make active</button>`}<button class="icon-btn" data-yroll="${esc(r.id)}" title="Start a new year from this one">⤳ Roll over</button>`,
+      note: () => `Each financial year keeps its own scorecards, strategy maps and organisation. The strategic plan spans all years. Only one year is <b>Active</b>. <b>Planning</b> years hold next year's targets, and <b>Closed</b> years are read-only. Use the year picker at the top right to view any year.`
+    },
     plan: {
       title: "Plan statement", one: "plan statement", noAdd: 1, noDelete: 1,
       rows: () => [{ id: "PLAN", ...D.plan, vision: D.vision }],
@@ -236,7 +279,19 @@
       validate: (v) => (A.qIndex(v.end) < A.qIndex(v.start) ? "End must be after start." : v.progress < 0 || v.progress > 100 ? "Progress must be 0–100." : "")
     }
   });
+  /* When a year becomes Active, the previous active year is closed. */
+  let lastNote = "";
+  function makeActive(y) {
+    lastNote = "";
+    if (y.status !== "Active") return;
+    D.years.forEach((o) => { if (o !== y && o.status === "Active") { o.status = "Closed"; lastNote = ` ${o.id} is now closed.`; } });
+  }
+  /* Tabs whose data belongs to a financial year (locked when that year is closed). */
+  const YEAR_TABS = ["objectives", "dirObjs", "deptObjs", "directorates", "departments", "units", "people", "kpis", "dirKpis", "deptKpis", "unitKpis", "indKpis"];
+  const locked = (t) => YEAR_TABS.includes(t) && A.viewYear()?.status === "Closed";
+
   const TAB_GROUPS = [
+    ["Setup", "◷", [["years", "Financial years"]]],
     ["Strategy", "◎", [["plan", "Plan statement"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"]]],
     ["Strategy maps", "◇", [["objectives", "Corporate", 1], ["dirObjs", "Director", 2], ["deptObjs", "Department", 3]]],
     ["Organisation", "▦", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
@@ -255,6 +310,8 @@
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200);
   }
+  /* Year changes touch every page, so save and reload with the message shown after. */
+  function reloadWith(msg) { if (!A.save()) msg += " (could not save: browser storage is off)"; location.href = `manage.html?t=${tab}&msg=${encodeURIComponent(msg)}`; }
   function commit(msg) { if (!A.save()) msg += " (could not save: browser storage is off)"; toast(msg); draw(); }
 
   function draw() {
@@ -277,11 +334,13 @@
     $("#tools").innerHTML = `
       ${E.filter ? `<select id="flt"><option value="">All ${E.filterName || ""}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
-      ${E.noAdd ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
-    $("#note").innerHTML = E.note ? E.note() : "";
+      ${E.noAdd || locked(tab) ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
+    const vy = A.viewYear();
+    $("#note").innerHTML = (locked(tab) ? `<span class="lock-note">🔒 <span>${esc(vy.id)} is closed, so its ${esc(E.title)} are read-only.</span><button class="btn ghost sm" id="reopen">Reopen ${esc(vy.id)} for editing</button></span>`
+      : YEAR_TABS.includes(tab) && vy ? `<span class="muted">Showing ${esc(vy.id)} (${vy.status.toLowerCase()}). Change the year at the top right.</span> ` : "") + (E.note ? E.note() : "");
     $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
-        <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
+        <td class="num"><div class="row-actions">${E.rowActions ? E.rowActions(r) : ""}${locked(tab) ? '<span class="muted small">Read-only</span>' : `<button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
       </tbody></table>`;
     const go = (t) => { tab = t; filter = ""; query = ""; history.replaceState(null, "", "?t=" + tab); draw(); };
     document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => go(b.dataset.t)));
@@ -293,6 +352,10 @@
     const find = (key) => E.rows().find((r) => E.key(r) === key);
     document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => openForm(find(b.dataset.edit))));
     document.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => askDelete(find(b.dataset.del))));
+    document.querySelectorAll("[data-yview]").forEach((b) => (b.onclick = () => { A.showYear(b.dataset.yview); location.reload(); }));
+    document.querySelectorAll("[data-yactive]").forEach((b) => (b.onclick = () => { const y = byId(D.years, b.dataset.yactive); y.status = "Active"; makeActive(y); A.showYear(y.id); reloadWith(`${y.id} is now the active year.${lastNote}`); }));
+    document.querySelectorAll("[data-yroll]").forEach((b) => (b.onclick = () => { openForm(null, "years"); $("#f_copyFrom").value = b.dataset.yroll; }));
+    if ($("#reopen")) $("#reopen").onclick = () => { vy.status = "Planning"; reloadWith(`${vy.id} is reopened for editing (status: Planning).`); };
   }
 
   function field(f, v, rec, editing) {
@@ -311,7 +374,7 @@
     const rec = row ? (E.toForm ? E.toForm(row) : row) : E.blank(filter);
     const dlg = $("#dlg");
     dlg.innerHTML = `<form method="dialog" id="frm"><h2>${editing ? "Edit" : "Add"} ${E.one}</h2>
-      <div class="form-grid">${E.fields.map((f) => field(f, rec[f.k], rec, editing)).join("")}</div>
+      <div class="form-grid">${E.fields.filter((f) => !(f.addOnly && editing)).map((f) => field(f, rec[f.k], rec, editing)).join("")}</div>
       <p class="form-err" id="err"></p>
       <div class="toolbar" style="justify-content:flex-end"><button type="button" class="btn ghost" id="cancel">Cancel</button><button class="btn" type="submit">${editing ? "Save changes" : "Add " + E.one}</button></div></form>`;
     dlg.showModal();
@@ -326,27 +389,29 @@
     $("#frm").onsubmit = (ev) => {
       ev.preventDefault();
       const v = {};
-      E.fields.forEach((f) => {
+      const FF = E.fields.filter((f) => !(f.addOnly && editing));
+      FF.forEach((f) => {
         if (f.type === "multi") v[f.k] = [...document.querySelectorAll(`[name="f_${f.k}"]:checked`)].map((c) => c.value);
         else if (f.type === "list") { const raw = $("#f_" + f.k).value.trim(); v[f.k] = raw ? raw.split(/[,;\s]+/).filter(Boolean).map(Number) : []; }
-        else { const raw = $("#f_" + f.k).value.trim(); v[f.k] = f.type === "number" ? Number(raw) : raw; }
+        else { const raw = $("#f_" + f.k).value.trim(); v[f.k] = f.type === "number" ? (raw === "" && f.k === "actual" ? null : Number(raw)) : raw; }
       });
       if (!editing && v.id !== undefined && E.rows().some((r) => r.id === v.id)) { $("#err").textContent = `ID ${v.id} is already used.`; return; }
-      if (E.fields.some((f) => f.type === "list" && v[f.k].some(isNaN))) { $("#err").textContent = "History must be numbers separated by commas."; return; }
-      if (E.fields.some((f) => f.type === "number" && isNaN(v[f.k]))) { $("#err").textContent = "Target, actual and weight must be numbers."; return; }
-      const bad = E.validate && E.validate(v); if (bad) { $("#err").textContent = bad; return; }
+      if (FF.some((f) => f.type === "list" && v[f.k].some(isNaN))) { $("#err").textContent = "History must be numbers separated by commas."; return; }
+      if (FF.some((f) => f.type === "number" && v[f.k] !== null && isNaN(v[f.k]))) { $("#err").textContent = "Target, actual and weight must be numbers."; return; }
+      const bad = E.validate && E.validate(v, row); if (bad) { $("#err").textContent = bad; return; }
       if (v.target === 0 && v.polarity === "up") { $("#err").textContent = "Target can't be 0."; return; }
       if (v.actual === 0 && v.polarity === "down") { $("#err").textContent = "For lower-is-better KPIs, actual can't be 0."; return; }
       editing ? E.update(row, v) : E.add(v);
       dlg.close();
-      const nm = v.name || v.title || v.id; commit(`${editing ? "Updated" : "Added"} ${E.one}${nm ? ` “${nm}”` : ""}.`);
+      const nm = v.name || v.title || v.id, msg = `${editing ? "Updated" : "Added"} ${E.one}${nm ? ` “${nm}”` : ""}.`;
+      if (ent === "years") reloadWith(msg + lastNote); else commit(msg);
     };
   }
 
   function askDelete(row) {
     const E = ENT[tab], deps = E.deps(row), dlg = $("#dlg"), label = row.name || row.id;
     dlg.innerHTML = deps.length
-      ? `<h2>Can't delete yet</h2><p>“${esc(label)}” still has linked items. Delete or move these first so the cascade isn't broken:</p><ul class="small">${deps.map((d) => `<li>${esc(d)}</li>`).join("")}</ul><div class="toolbar" style="justify-content:flex-end"><button class="btn" id="ok">OK</button></div>`
+      ? `<h2>Can't delete yet</h2><p>${E.depsIntro ? esc(E.depsIntro(label)) : `“${esc(label)}” still has linked items. Delete or move these first so the cascade isn't broken:`}</p><ul class="small">${deps.map((d) => `<li>${esc(d)}</li>`).join("")}</ul><div class="toolbar" style="justify-content:flex-end"><button class="btn" id="ok">OK</button></div>`
       : `<h2>Delete ${E.one}?</h2><p>“${esc(label)}” will be removed from every page. You can bring back the sample data with “Reset to sample data”.</p><div class="toolbar" style="justify-content:flex-end"><button class="btn ghost" id="ok">Cancel</button><button class="btn danger" id="yes">Delete</button></div>`;
     dlg.showModal();
     $("#ok").onclick = () => dlg.close();
@@ -373,8 +438,10 @@
     $("#imp").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()); if (!d.objectives || !d.kpis || !d.departments || !d.employees) throw 0; Object.assign(D, d); commit("Imported data."); } catch (_) { toast("That file isn't PMS data."); } };
     $("#rst").onclick = () => { const dlg = $("#dlg"); dlg.innerHTML = `<h2>Reset to sample data?</h2><p>All your additions, edits and deletions in this browser will be lost.</p><div class="toolbar" style="justify-content:flex-end"><button class="btn ghost" id="ok">Cancel</button><button class="btn danger" id="yes">Reset</button></div>`; dlg.showModal(); $("#ok").onclick = () => dlg.close(); $("#yes").onclick = () => { A.reset(); dlg.close(); toast("Sample data restored."); draw(); }; };
     draw();
+    if (A.qs("msg")) { toast(A.qs("msg")); history.replaceState(null, "", "?t=" + tab); }
     const ed = A.qs("edit");
-    if (ed) { const r = ENT[tab].rows().find((x) => ENT[tab].key(x) === ed); if (r) openForm(r); }
+    if (locked(tab)) { /* closed year: no editing */ }
+    else if (ed) { const r = ENT[tab].rows().find((x) => ENT[tab].key(x) === ed); if (r) openForm(r); }
     else if (A.qs("add") && !ENT[tab].noAdd) openForm(null);
   };
 })();

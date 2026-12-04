@@ -55,6 +55,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
 /* Status */
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.s-::before { display: none; }
+.pill.s- { color: var(--muted); background: var(--surface-2); }
 .s-green { color: var(--green); background: var(--green-soft); }
 .s-amber { color: var(--amber); background: var(--amber-soft); }
 .s-red { color: var(--red); background: var(--red-soft); }
@@ -379,3 +381,24 @@ tr.clickable { cursor: pointer; }
 .map-link.up { background: var(--surface-2); }
 .map-kpi { display: block; color: var(--text); padding: 8px 10px; margin: 0 -10px 4px; border-radius: 8px; }
 .map-kpi:hover { background: var(--surface-2); text-decoration: none; }
+
+/* Financial years */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.year-pick { padding: 0; display: inline-flex; align-items: center; }
+.year-pick select { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 8px 4px 10px; border-radius: 999px; cursor: pointer; }
+.year-pick:hover { border-color: var(--accent); }
+.year-banner { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.year-banner.yb-closed { background: color-mix(in srgb, var(--muted) 12%, var(--surface)); }
+.year-banner.yb-planning { background: var(--amber-soft); }
+.year-banner-inner { max-width: 1280px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.year-banner-inner .btn { margin-left: auto; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.btn.ghost.sm { color: var(--text); }
+.yr-status { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--border); }
+.yr-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.yr-planning { color: var(--amber); border-color: currentColor; }
+.yr-closed { color: var(--muted); }
+.yr-viewing { font-size: 11px; color: var(--accent); font-weight: 600; margin-left: 6px; }
+.lock-note { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); }
+/* A closed year is read-only: hide the edit shortcuts on its pages (the shared strategic plan stays editable). */
+.year-closed main a[href^="manage.html?t="]:not([href*="t=plan"]) { display: none; }
