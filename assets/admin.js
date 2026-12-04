@@ -488,8 +488,8 @@
           <div class="table-wrap" id="list"></div>
         </div>
       </div>
-      <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export everything to Excel to keep a copy, and import it back here. The KPI target and actual template is under Scorecard KPIs.</span></div>
-        <span style="margin-left:auto"></span><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
+      <div class="card" style="margin-top:16px"><h3 style="margin:0">Data</h3><p class="muted small" style="margin:4px 0 12px">Changes are saved in this browser only. Export everything to Excel to keep a copy, and import it back here. The KPI target and actual template is under Scorecard KPIs.</p>
+        <div class="toolbar data-actions"><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
       <dialog id="dlg"></dialog><div id="toast" role="status"></div>`;
     const X = window.PMSExcel, noXL = () => (X && X.ready() ? false : (toast("The Excel library didn't load."), true));
     /* The menu is an app-style panel flush with the left edge of the window, outside the centred page. */
