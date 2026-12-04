@@ -448,6 +448,7 @@
       catch (err) { toast(err.message || "That file couldn't be read as Excel."); }
     };
     if (E.custom) E.bind();
+    $("#dataCard").hidden = !KPI_LEVEL[tab]; /* the Data panel belongs to the Scorecard KPIs pages */
     if ($("#q")) $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
     const find = (key) => E.rows().find((r) => E.key(r) === key);
@@ -556,7 +557,7 @@
           <div class="table-wrap" id="list"></div>
         </div>
       </div>
-      <div class="card" style="margin-top:16px"><h3 style="margin:0">Data</h3><p class="muted small" style="margin:4px 0 12px">Changes are saved in this browser only. Export everything to Excel to keep a copy, and import it back here. The KPI target and actual template is under Scorecard KPIs.</p>
+      <div class="card" id="dataCard" style="margin-top:16px"><h3 style="margin:0">Data</h3><p class="muted small" style="margin:4px 0 12px">Changes are saved in this browser only. Export all PMS data to Excel to keep a copy, import a saved copy back, or reset to the sample data. To enter targets and actuals for these KPIs, use “⬇ Excel template” and “⬆ Import KPI data” above.</p>
         <div class="toolbar data-actions"><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
       <dialog id="dlg"></dialog><div id="toast" role="status"></div>`;
     const X = window.PMSExcel, noXL = () => (X && X.ready() ? false : (toast("The Excel library didn't load."), true));
