@@ -101,6 +101,21 @@
   const initials = (n) => n.split(" ").map((x) => x[0]).join("").slice(0, 2);
   const qs = (k) => new URLSearchParams(location.search).get(k);
 
+  /* ---------- appearance (Manage › Setup › Appearance) ---------- */
+  /* Settings left empty fall back to the theme in styles.css (which also has a dark mode). */
+  const THEME_VARS = { accent: "--accent", green: "--green", amber: "--amber", red: "--red", yrActive: "--yr-active", yrPlanning: "--yr-planning", yrClosed: "--yr-closed" };
+  function applyTheme() {
+    const st = document.documentElement.style, s = D.settings || {};
+    Object.entries(THEME_VARS).forEach(([k, v]) => (s[k] ? st.setProperty(v, s[k]) : st.removeProperty(v)));
+    ["accent", "green", "amber", "red"].forEach((k) => (s[k] ? st.setProperty(`--${k}-soft`, `color-mix(in srgb, ${s[k]} 15%, var(--surface))`) : st.removeProperty(`--${k}-soft`)));
+    let icon = document.querySelector("link[rel=icon]");
+    if (s.logo) { if (!icon) { icon = document.createElement("link"); icon.rel = "icon"; document.head.append(icon); } icon.href = s.logo; } else if (icon) icon.remove();
+  }
+  const brandInitials = (name) => (String(name || "PMS").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "PM");
+  const brandHtml = () => `${D.settings && D.settings.logo ? `<img class="brand-logo" src="${esc(D.settings.logo)}" alt="">` : `<span class="brand-mark">${esc(brandInitials(D.company))}</span>`}<span class="brand-name">${esc(D.company)} PMS</span>`;
+  function refreshBrand() { document.querySelectorAll(".brand").forEach((b) => (b.innerHTML = brandHtml())); applyTheme(); }
+  applyTheme();
+
   /* ---------- shell ---------- */
   const PAGES = [
     ["index.html", "Dashboard"],
@@ -116,7 +131,7 @@
     const header = document.createElement("header");
     header.className = "topbar";
     header.innerHTML = `<div class="topbar-inner">
-      <a class="brand" href="index.html"><span class="brand-mark">PM</span>${esc(D.company)} PMS</a>
+      <a class="brand" href="index.html">${brandHtml()}</a>
       <nav class="nav">${PAGES.map(([h, t]) => Array.isArray(t)
         ? `<details class="nav-menu"><summary class="${t.some(([x]) => x === here) ? "active" : ""}">${h} ▾</summary><div class="nav-pop">${t.map(([x, l], i) => `<a href="${x}" class="${x === here ? "active" : ""}"><span class="lvl-n">${i + 1}</span>${l}</a>`).join("")}</div></details>`
         : `<a href="${h}" class="${h === here ? "active" : ""}">${t}</a>`).join("")}</nav>
@@ -597,7 +612,7 @@
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
+  window.PMSApp = { applyTheme, refreshBrand, brandHtml, brandInitials, ring, YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
     mapEnts, LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {

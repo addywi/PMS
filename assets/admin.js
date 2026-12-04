@@ -175,7 +175,70 @@
   const STATUSES = ["Planning", "Active", "Closed"].map((x) => [x, x]);
   const yearKpis = (id) => A.withYear(id, () => A.allKpis().length) ?? 0;
   const yearScore = (id) => A.withYear(id, () => A.orgScore());
+  /* Appearance: company name, logo, theme colour and status colours. Changes apply live and are saved straight away. */
+  const PRESETS = [["Blue", "#2f5bd3"], ["Teal", "#0f8a7e"], ["Indigo", "#4f46e5"], ["Green", "#15803d"], ["Purple", "#7a4cc2"], ["Orange", "#c2410c"], ["Crimson", "#be123c"], ["Slate", "#334155"]];
+  const STATUS_COLOURS = [
+    ["green", "On track", "KPIs, objectives and initiatives at or above target; initiatives on track or done", "#1f8a4c"],
+    ["amber", "At risk", "90–99% of target; initiatives behind plan", "#b7791f"],
+    ["red", "Off track", "Below 90% of target; initiatives late", "#c0392b"],
+    ["yrActive", "Active year", "The financial year in progress", null],
+    ["yrPlanning", "Planning year", "Next year's targets", null],
+    ["yrClosed", "Closed year", "Final, read-only years", "#5d6878"]
+  ];
+  const cssVar = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const toHex = (c) => { const m = /^#([0-9a-f]{6})$/i.exec(c); if (m) return c; const d = document.createElement("span"); d.style.color = c; document.body.append(d); const rgb = getComputedStyle(d).color.match(/\d+/g) || [0, 0, 0]; d.remove(); return "#" + rgb.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, "0")).join(""); };
+  const curColour = (k) => (D.settings || {})[k] || toHex(cssVar(k === "yrActive" ? "--accent" : k === "yrPlanning" ? "--amber" : k === "yrClosed" ? "--muted" : "--" + k));
+  function appearancePanel() {
+    const S = D.settings || {};
+    return `<div class="ap-grid"><div>
+      <section class="ap-sec"><h3>Company</h3><p class="muted small">Shown in the top bar of every page and as the browser tab icon.</p>
+        <div class="ap-row"><label for="ap-name">Company name</label><input type="text" id="ap-name" value="${esc(D.company)}" maxlength="60"></div>
+        <div class="ap-row"><span class="ap-lbl">Logo icon</span><span class="ap-logo" id="ap-logo">${S.logo ? `<img src="${esc(S.logo)}" alt="Logo">` : `<span class="brand-mark">${esc(A.brandInitials(D.company))}</span>`}</span>
+          <label class="btn ghost sm" style="cursor:pointer">⬆ Upload image<input type="file" id="ap-file" accept="image/*" hidden></label>${S.logo ? '<button class="btn ghost sm" id="ap-nologo">Remove logo</button>' : ""}
+          <span class="muted small">PNG, JPG or SVG. It's scaled to a square icon.</span></div></section>
+      <section class="ap-sec"><h3>Theme colour</h3><p class="muted small">Buttons, links, the active menu item and highlights.</p>
+        <div class="ap-row"><div class="swatches">${PRESETS.map(([n, c]) => `<button class="swatch ${S.accent && S.accent.toLowerCase() === c ? "on" : ""}" style="background:${c}" data-accent="${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
+          <label class="small muted" style="display:inline-flex;gap:6px;align-items:center">Custom <input type="color" id="ap-accent" value="${curColour("accent")}"></label>
+          ${S.accent ? '<button class="btn ghost sm ap-default" data-def="accent">Use default</button>' : ""}</div></section>
+      <section class="ap-sec"><h3>Status colours</h3><p class="muted small">Used for scores, badges, rings, bars and charts on every page, the strategy maps and the initiative roadmap.</p>
+        ${STATUS_COLOURS.map(([k, l, d]) => `<div class="ap-row"><label for="ap-${k}">${l}</label><input type="color" id="ap-${k}" data-col="${k}" value="${curColour(k)}"><span class="muted small" style="flex:1">${d}</span>${S[k] ? `<button class="btn ghost sm ap-default" data-def="${k}">Use default</button>` : ""}</div>`).join("")}</section>
+      <div class="toolbar"><button class="btn ghost danger-text" id="ap-reset">↺ Reset appearance to default</button><span class="muted small">Changes are saved as you make them.</span></div>
+    </div>
+    <aside class="ap-preview card"><h3 style="margin-top:0">Preview</h3>
+      <div class="pv-bar"><span class="brand">${A.brandHtml()}</span></div>
+      <div class="pv-row">${pill(105, "On track")}${pill(95, "At risk")}${pill(80, "Off track")}</div>
+      <div class="pv-rings">${A.ring(108, 64, 8)}${A.ring(94, 64, 8)}${A.ring(78, 64, 8)}<div style="flex:1"><div class="bar"><span class="s-green" style="width:90%"></span></div><div class="bar" style="margin:6px 0"><span class="s-amber" style="width:78%"></span></div><div class="bar"><span class="s-red" style="width:64%"></span></div></div></div>
+      <div class="pv-row"><span class="yr-status yr-active">Active</span><span class="yr-status yr-planning">Planning</span><span class="yr-status yr-closed">Closed</span></div>
+      <div class="pv-row"><button class="btn sm" type="button">Primary button</button><a href="#" onclick="return false">A link</a><span class="lvl-badge">Director</span></div>
+      <p class="muted small" style="margin-bottom:0">Every page uses these colours. Light and dark mode keep their own background.</p></aside></div>`;
+  }
+  function bindAppearance() {
+    const S = () => (D.settings = D.settings || {});
+    let t; const done = (msg, redraw) => { A.refreshBrand(); clearTimeout(t); t = setTimeout(() => { if (!A.save()) toast("Could not save: browser storage is off"); else if (msg) toast(msg); }, 250); if (redraw) draw(); };
+    $("#ap-name").oninput = (e) => { D.company = e.target.value.trim() || "Company"; document.querySelectorAll(".pv-bar .brand, .brand").forEach((b) => (b.innerHTML = A.brandHtml())); const lg = $("#ap-logo .brand-mark"); if (lg) lg.textContent = A.brandInitials(D.company); done(); };
+    $("#ap-name").onchange = () => done("Company name saved.");
+    $("#ap-file").onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type)) return toast("Choose an image file.");
+      const img = new Image(), url = URL.createObjectURL(f);
+      img.onload = () => { const c = document.createElement("canvas"), n = 128, r = Math.min(n / img.width, n / img.height); c.width = c.height = n; const x = c.getContext("2d"), w = img.width * r, h = img.height * r; x.drawImage(img, (n - w) / 2, (n - h) / 2, w, h); S().logo = c.toDataURL("image/png"); URL.revokeObjectURL(url); done("Logo saved.", true); };
+      img.onerror = () => toast("That image couldn't be read.");
+      img.src = url;
+    };
+    if ($("#ap-nologo")) $("#ap-nologo").onclick = () => { delete S().logo; done("Logo removed.", true); };
+    document.querySelectorAll("[data-accent]").forEach((b) => (b.onclick = () => { S().accent = b.dataset.accent; done(`Theme colour set to ${b.title}.`, true); }));
+    $("#ap-accent").oninput = (e) => { S().accent = e.target.value; done(); };
+    $("#ap-accent").onchange = () => done("Theme colour saved.", true);
+    document.querySelectorAll("[data-col]").forEach((i) => { i.oninput = () => { S()[i.dataset.col] = i.value; done(); }; i.onchange = () => done("Colour saved.", true); });
+    document.querySelectorAll("[data-def]").forEach((b) => (b.onclick = () => { delete S()[b.dataset.def]; done("Back to the default colour.", true); }));
+    $("#ap-reset").onclick = () => { const logo = (D.settings || {}).logo; D.settings = logo ? { logo } : {}; done("Colours reset to default. The company name and logo are kept.", true); };
+  }
+
   Object.assign(ENT, {
+    appearance: {
+      title: "Appearance", one: "setting", custom: 1, noAdd: 1,
+      rows: () => [D.settings || {}], render: appearancePanel, bind: bindAppearance
+    },
     years: {
       title: "Financial years", one: "financial year",
       rows: () => D.years,
@@ -292,7 +355,7 @@
   const locked = (t) => YEAR_TABS.includes(t) && A.viewYear()?.status === "Closed";
 
   const TAB_GROUPS = [
-    ["Setup", "◷", [["years", "Financial years"]]],
+    ["Setup", "◷", [["appearance", "Appearance"], ["years", "Financial years"]]],
     ["Strategy", "◎", [["plan", "Plan statement"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"]]],
     ["Strategy maps", "◇", [["objectives", "Corporate", 1], ["dirObjs", "Director", 2], ["deptObjs", "Department", 3]]],
     ["Organisation", "▦", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
@@ -321,7 +384,7 @@
     let rows = E.rows();
     if (E.filter && filter) rows = rows.filter((r) => E.filterKey(r) === filter);
     if (query) rows = rows.filter((r) => JSON.stringify(r, (k, v) => (k.startsWith("_") ? undefined : v)).toLowerCase().includes(query));
-    const [gName] = groupOf(tab), cnt = (k) => ENT[k].rows().length;
+    const [gName] = groupOf(tab), cnt = (k) => (ENT[k].custom ? 0 : ENT[k].rows().length);
     const label = (t) => groupOf(t)[2].find(([k]) => k === t)[1];
     const og = openGroup === null ? gName : openGroup;
     document.body.classList.toggle("mg-rail", rail);
@@ -331,10 +394,10 @@
         const open = !rail && g === og, here = g === gName;
         return `<div class="mg-group ${open ? "open" : ""} ${here ? "here" : ""}">
         <button class="mg-head" data-g="${g}" aria-expanded="${open}" title="${g}"><span class="mg-ico">${icon}</span><span class="mg-gname">${g}</span><span class="mg-total">${tabs.reduce((a, [k]) => a + cnt(k), 0)}</span><span class="mg-caret" aria-hidden="true">›</span></button>
-        <div class="mg-items">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${n ? `<span class="mg-lvl">${n}</span>` : ""}<span class="mg-lbl">${l}</span><span class="count">${cnt(k)}</span></button>`).join("")}</div></div>`;
+        <div class="mg-items">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${n ? `<span class="mg-lvl">${n}</span>` : ""}<span class="mg-lbl">${l}</span>${ENT[k].custom ? "" : `<span class="count">${cnt(k)}</span>`}</button>`).join("")}</div></div>`;
       }).join("")}
       </div>`;
-    $("#tabSel").innerHTML = TAB_GROUPS.map(([g, , tabs]) => `<optgroup label="${g}">${tabs.map(([k, l, n]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${n ? n + " · " : ""}${l} (${cnt(k)})</option>`).join("")}</optgroup>`).join("");
+    $("#tabSel").innerHTML = TAB_GROUPS.map(([g, , tabs]) => `<optgroup label="${g}">${tabs.map(([k, l, n]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${n ? n + " · " : ""}${l}${ENT[k].custom ? "" : ` (${cnt(k)})`}</option>`).join("")}</optgroup>`).join("");
     $("#crumb").innerHTML = `<span class="muted">${gName}</span> <span class="muted">›</span> <b>${label(tab)}</b>`;
     $("#mgTitle").textContent = E.title;
     $("#mgSub").textContent = rows.length === cnt(tab) ? `${cnt(tab)} in total` : `Showing ${rows.length} of ${cnt(tab)}`;
@@ -352,7 +415,11 @@
     const vy = A.viewYear();
     $("#note").innerHTML = (locked(tab) ? `<span class="lock-note">🔒 <span>${esc(vy.id)} is closed, so its ${esc(E.title)} are read-only.</span><button class="btn ghost sm" id="reopen">Reopen ${esc(vy.id)} for editing</button></span>`
       : YEAR_TABS.includes(tab) && vy ? `<span class="muted">Showing ${esc(vy.id)} (${vy.status.toLowerCase()}). Change the year at the top right.</span> ` : "") + (E.note ? E.note() : "");
-    $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
+    $("#list").className = E.custom ? "" : "table-wrap";
+    if (E.custom) {
+      $("#tools").innerHTML = ""; $("#note").innerHTML = ""; $("#mgSub").textContent = "Company name, logo and colours for every page";
+      $("#list").innerHTML = E.render();
+    } else $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
         <td class="num"><div class="row-actions">${E.rowActions ? E.rowActions(r) : ""}${locked(tab) ? '<span class="muted small">Read-only</span>' : `<button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
       </tbody></table>`;
@@ -380,7 +447,8 @@
       try { const r = await X.read(file); if (!r.hasKpiSheet) throw new Error("This file has no “KPI data” sheet. Download the template from this page."); importReview(file.name, { ...r, restore: null }); }
       catch (err) { toast(err.message || "That file couldn't be read as Excel."); }
     };
-    $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
+    if (E.custom) E.bind();
+    if ($("#q")) $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
     const find = (key) => E.rows().find((r) => E.key(r) === key);
     document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => openForm(find(b.dataset.edit))));

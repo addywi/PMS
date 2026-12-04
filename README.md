@@ -41,6 +41,10 @@ Pick the year in the top-right corner of any page. Each financial year keeps its
 
 Manage › Setup › **Financial years** adds, edits and deletes years. **Roll over** starts a new year from an existing one: it copies the organisation, objectives and KPIs, moves the targets by a percentage you choose, and clears the actuals. The sample data has FY2025 (closed), FY2026 (active) and FY2027 (planning).
 
+## Appearance
+
+**⚙ Manage › Setup › Appearance** sets the company name and a logo icon (shown in the top bar of every page and as the browser tab icon), the theme colour (eight presets or any custom colour), and the colours for every status: on track, at risk and off track (scores, rings, bars, charts, strategy maps and initiatives), plus active, planning and closed years. Changes apply straight away, with a live preview, and **Reset appearance to default** puts the colours back. Appearance is included in the full Excel export.
+
 ## Excel import and export
 
 **Scorecard KPI template.** On each level under **⚙ Manage › Scorecard KPIs**, **⬇ Excel template** downloads the scorecard KPIs only: that level or all five levels, for the year you're viewing or all years. Each row is one KPI in one year: year, level, owner, KPI ID and name, unit, direction, weight, target and an actual for Q1–Q4. Fill it in and use **⬆ Import KPI data** on the same page.
