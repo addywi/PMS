@@ -4,10 +4,10 @@ window.PMS = {
   company: "Acme Holdings",
   period: "FY2026 · Q3",
   perspectives: [
-    { id: "FIN", name: "Financial", color: "var(--p-fin)" },
-    { id: "CUS", name: "Customer", color: "var(--p-cus)" },
-    { id: "INT", name: "Internal Process", color: "var(--p-int)" },
-    { id: "LRN", name: "Learning & Growth", color: "var(--p-lrn)" }
+    { id: "FIN", headline: "K-F2a", name: "Financial", color: "var(--p-fin)" },
+    { id: "CUS", headline: "K-C2a", name: "Customer", color: "var(--p-cus)" },
+    { id: "INT", headline: "K-I1a", name: "Internal Process", color: "var(--p-int)" },
+    { id: "LRN", headline: "K-L3a", name: "Learning & Growth", color: "var(--p-lrn)" }
   ],
   ceo: { name: "Elena Rossi", title: "Chief Executive Officer" },
   vision: "Become the region's most trusted supplier by 2028",
@@ -61,23 +61,24 @@ window.PMS = {
     { id: "L2", p: "LRN", name: "Engage and retain talent", owner: "CHRO", drivers: [] },
     { id: "L3", p: "LRN", name: "Digitise core processes", owner: "CIO", drivers: [] }
   ],
-  /* polarity: "up" = higher is better, "down" = lower is better */
+  /* polarity: "up" = higher is better, "down" = lower is better.
+     history = the previous quarters' actuals, oldest first; "actual" is the current quarter. */
   kpis: [
-    { id: "K-F1a", obj: "F1", name: "Revenue", unit: "$M", target: 120, actual: 114, polarity: "up", weight: 60, freq: "Monthly" },
+    { id: "K-F1a", obj: "F1", name: "Revenue", unit: "$M", target: 120, actual: 114, polarity: "up", weight: 60, freq: "Monthly", history: [100, 103, 101, 108] },
     { id: "K-F1b", obj: "F1", name: "Revenue from new products", unit: "%", target: 15, actual: 16.5, polarity: "up", weight: 40, freq: "Quarterly" },
-    { id: "K-F2a", obj: "F2", name: "EBITDA margin", unit: "%", target: 18, actual: 16.9, polarity: "up", weight: 70, freq: "Monthly" },
+    { id: "K-F2a", obj: "F2", name: "EBITDA margin", unit: "%", target: 18, actual: 16.9, polarity: "up", weight: 70, freq: "Monthly", history: [17.2, 16.1, 16.4, 17.5] },
     { id: "K-F2b", obj: "F2", name: "Operating cost / revenue", unit: "%", target: 62, actual: 64, polarity: "down", weight: 30, freq: "Monthly" },
     { id: "K-C1a", obj: "C1", name: "New customers acquired", unit: "#", target: 240, actual: 251, polarity: "up", weight: 100, freq: "Monthly" },
-    { id: "K-C2a", obj: "C2", name: "Net Promoter Score", unit: "pts", target: 45, actual: 41, polarity: "up", weight: 60, freq: "Quarterly" },
+    { id: "K-C2a", obj: "C2", name: "Net Promoter Score", unit: "pts", target: 45, actual: 41, polarity: "up", weight: 60, freq: "Quarterly", history: [46, 44, 45, 43] },
     { id: "K-C2b", obj: "C2", name: "Customer churn", unit: "%", target: 8, actual: 9.6, polarity: "down", weight: 40, freq: "Quarterly" },
-    { id: "K-I1a", obj: "I1", name: "On-time delivery", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 100, freq: "Weekly" },
+    { id: "K-I1a", obj: "I1", name: "On-time delivery", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 100, freq: "Weekly", history: [93.1, 94.0, 94.8, 95.5] },
     { id: "K-I2a", obj: "I2", name: "Cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 100, freq: "Monthly" },
     { id: "K-I3a", obj: "I3", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 100, freq: "Monthly" },
     { id: "K-L1a", obj: "L1", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 50, freq: "Quarterly" },
     { id: "K-L1b", obj: "L1", name: "Certified staff in critical roles", unit: "%", target: 70, actual: 74, polarity: "up", weight: 50, freq: "Quarterly" },
     { id: "K-L2a", obj: "L2", name: "Employee engagement", unit: "%", target: 75, actual: 72, polarity: "up", weight: 50, freq: "Annual" },
     { id: "K-L2b", obj: "L2", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 50, freq: "Quarterly" },
-    { id: "K-L3a", obj: "L3", name: "Processes automated", unit: "#", target: 12, actual: 9, polarity: "up", weight: 100, freq: "Quarterly" }
+    { id: "K-L3a", obj: "L3", name: "Processes automated", unit: "#", target: 12, actual: 9, polarity: "up", weight: 100, freq: "Quarterly", history: [3, 5, 6, 10] }
   ],
   departments: [
     { id: "SAL", division: "Commercial", name: "Sales & Marketing", head: "Maya Chen", kpis: [

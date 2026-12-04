@@ -8,6 +8,7 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 
 | Level | Page | What it shows |
 |---|---|---|
+| Organisation | `balanced-scorecard.html` | Balanced Scorecard dashboard: one headline measure per perspective with target, current (green / amber / red) and trend arrow, plus revenue, sales growth and customer satisfaction tiles with charts. Pick each perspective's measure from its menu |
 | 0 · Strategy | `strategic-plan.html` | Strategic plan: vision, mission, values, strategic themes, goals (each linked to strategy map objectives and scored from them) and an initiative roadmap with budget, progress and schedule status |
 | Organisation | `index.html` | Organisation and perspective scores, objective status, department ranking, KPIs needing attention |
 | 1 · Corporate | `strategy-map.html` | Objectives in four perspectives (Financial, Customer, Internal Process, Learning & Growth) with cause-and-effect arrows. Click an objective for its KPIs and the departments it cascades to |
@@ -26,12 +27,13 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 - **Perspective score** = average of its objectives; **organisation score** = average of perspectives.
 - **Individual overall** = 70% KPI score + 30% competency score (average rating ÷ 5).
 - **Goal score** = average score of the strategy map objectives it's linked to. **Initiative status** compares % done with the share of its time that has passed (On track / Behind / Late).
+- **Trends** compare the current quarter's actual with the last value in a KPI's `history` (previous quarters, in `assets/data.js`).
 - **Rating**: 5 Outstanding ≥ 110%, 4 Exceeds ≥ 100%, 3 Meets ≥ 90%, 2 Partially meets ≥ 75%, 1 Below.
 
 ## Files
 
 ```
-index.html, strategic-plan.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
+index.html, balanced-scorecard.html, strategic-plan.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
 assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
 assets/app.js     scoring helpers and page renderers (incl. strategic plan)
 assets/admin.js   Manage page (add / edit / delete forms)

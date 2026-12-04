@@ -59,6 +59,7 @@
   /* ---------- shell ---------- */
   const PAGES = [
     ["index.html", "Dashboard"],
+    ["balanced-scorecard.html", "Scorecard"],
     ["strategic-plan.html", "Strategic plan"],
     ["strategy-map.html", "Strategy map"],
     ["kpis.html", "Corporate KPIs"],
@@ -278,6 +279,71 @@
         </div>
       </div>`;
     $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
+  };
+
+  /* ---------- balanced scorecard dashboard ---------- */
+  const series = (k) => (k ? [...(k.history || []), k.actual] : []);
+  const qLabels = (n) => { const now = nowQuarter(), out = []; for (let i = n - 1; i >= 0; i--) { const q = now - i, y = D.plan.start + Math.floor(q / 4), qq = ((q % 4) + 4) % 4 + 1; out.push(`Q${qq} ${String(y + (q < 0 ? -1 : 0)).slice(2)}`); } return out; };
+  function lineChart(vals, labels, w = 520, h = 110) {
+    if (vals.length < 2) return '<p class="bsc-empty">Not enough history yet</p>';
+    const pad = 10, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+    const pts = vals.map((v, i) => [pad + (i * (w - 2 * pad)) / (vals.length - 1), h - pad - ((v - min) / span) * (h - 2 * pad)]);
+    return `<svg class="bsc-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Trend over ${vals.length} quarters">
+      <polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      ${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" fill="currentColor"><title>${labels[i]}: ${vals[i]}</title></circle>`).join("")}</svg>`;
+  }
+  function barChart(vals, labels, w = 320, h = 110) {
+    if (!vals.length) return '<p class="bsc-empty">Not enough history yet</p>';
+    const max = Math.max(...vals.map(Math.abs), 1), zero = h * 0.72, bw = w / vals.length;
+    return `<svg class="bsc-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Quarter-on-quarter growth">
+      ${vals.map((v, i) => { const bh = (Math.abs(v) / max) * (v >= 0 ? zero - 4 : h - zero - 4); const neg = v < 0;
+        return `<rect x="${i * bw + bw * 0.15}" y="${neg ? zero : zero - bh}" width="${bw * 0.7}" height="${Math.max(bh, 3)}" class="${neg ? "neg" : "pos"}"><title>${labels[i]}: ${v > 0 ? "+" : ""}${v.toFixed(1)}%</title></rect>`; }).join("")}
+      <line x1="0" x2="${w}" y1="${zero}" y2="${zero}" stroke="currentColor" stroke-opacity=".3"/></svg>`;
+  }
+  const pct = (a, b) => (b ? ((a - b) / Math.abs(b)) * 100 : 0);
+  const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1).replace(/\.0$/, "") + "%";
+
+  pages.bsc = function () {
+    const headline = (p) => byId(D.kpis, p.headline) || D.kpis.find((k) => byId(D.objectives, k.obj)?.p === p.id);
+    const rows = D.perspectives.map((p) => {
+      const k = headline(p), a = k && achievement(k), h = series(k), prev = h[h.length - 2];
+      let trend = "flat";
+      if (k && prev != null && prev !== k.actual) trend = (k.actual > prev) === (k.polarity !== "down") ? "up" : "down";
+      const opts = D.kpis.filter((x) => byId(D.objectives, x.obj)?.p === p.id);
+      return `<div class="bsc-row">
+        <div class="bsc-label"><span>${esc(p.name)}</span>
+          <select class="bsc-pick" data-p="${p.id}" aria-label="Measure for ${esc(p.name)}">${opts.map((x) => `<option value="${x.id}" ${k && x.id === k.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+        <div class="bsc-box">${k ? fmt(k.target, k.unit) : "–"}</div>
+        <div class="bsc-box st-${status(a)}" title="${a != null ? n1(a) + "% of target" : ""}">${k ? fmt(k.actual, k.unit) : "–"}</div>
+        <div class="bsc-trend t-${trend}" title="${trend === "flat" ? "No change" : trend === "up" ? "Improving vs last quarter" : "Worse than last quarter"}">${trend === "flat" ? "→" : trend === "up" ? "↑" : "↓"}</div>
+      </div>`;
+    }).join("");
+    const rev = byId(D.kpis, "K-F1a") || D.kpis.find((k) => k.unit === "$M"), rs = series(rev);
+    const growth = rs.slice(1).map((v, i) => pct(v, rs[i]));
+    const yoy = rs.length >= 5 ? pct(rs[rs.length - 1], rs[rs.length - 5]) : growth.reduce((a, b) => a + b, 0);
+    const csat = byId(D.kpis, "K-C2a") || byId(D.kpis, headline(byId(D.perspectives, "CUS") || {})?.id), cs = series(csat);
+    const csChange = cs.length > 1 ? pct(cs[cs.length - 1], cs[cs.length - 2]) : 0;
+    const money = (k) => (k.unit === "$M" ? "$" + Math.round(k.actual * 1e6).toLocaleString() : fmt(k.actual, k.unit));
+    $("#app").innerHTML = `<div class="bsc">
+      <section class="bsc-panel bsc-main">
+        <h2 class="bsc-title">Balanced scorecard</h2>
+        <div class="bsc-head"><span></span><span>target</span><span>current</span><span>trend</span></div>
+        ${rows}
+        <div class="bsc-legend"><span><i class="st-green"></i>meets or exceeds target</span><span><i class="st-amber"></i>within 10% of reaching target</span><span><i class="st-red"></i>more than 10% below target</span></div>
+      </section>
+      <div class="bsc-side">
+        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">Revenue</h3>
+          <div class="bsc-big">${rev ? money(rev) : "–"}</div><div class="bsc-sub">${rev ? "This quarter · target " + fmt(rev.target, rev.unit) : ""}</div>
+          <div class="bsc-line">${lineChart(rs, qLabels(rs.length))}</div></section>
+        <section class="bsc-panel bsc-tile bsc-split"><h3 class="bsc-title">Sales growth</h3>
+          <div class="bsc-split-body"><div class="bsc-bars">${barChart(growth, qLabels(growth.length))}</div>
+          <div><div class="bsc-big ${yoy < 0 ? "neg" : ""}">${signed(yoy)}</div><div class="bsc-sub">vs same quarter last year</div></div></div></section>
+        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">Customer satisfaction</h3>
+          <div class="bsc-big ${csChange < 0 ? "neg" : ""}">${signed(csChange)}</div><div class="bsc-sub">${csat ? `${esc(csat.name)} ${fmt(csat.actual, csat.unit)}, vs last quarter` : ""}</div>
+          <div class="bsc-line amber">${lineChart(cs, qLabels(cs.length))}</div></section>
+      </div></div>
+      <p class="muted small" style="margin-top:12px">Pick the measure shown for each perspective from the menu under its name. Trend compares this quarter with last quarter. <a href="kpis.html">See all corporate KPIs →</a></p>`;
+    document.querySelectorAll(".bsc-pick").forEach((sel) => (sel.onchange = () => { byId(D.perspectives, sel.dataset.p).headline = sel.value; save(); pages.bsc(); }));
   };
 
   /* ---------- strategic plan ---------- */
