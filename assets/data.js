@@ -11,6 +11,44 @@ window.PMS = {
   ],
   ceo: { name: "Elena Rossi", title: "Chief Executive Officer" },
   vision: "Become the region's most trusted supplier by 2028",
+  /* Strategic plan: the top of the cascade. Goals link to strategy-map objectives; initiatives deliver goals. */
+  plan: {
+    title: "Strategic Plan 2026–2028",
+    start: 2026, end: 2028,
+    mission: "We deliver the products our customers need, on time and at a fair price, through people who take pride in getting it right.",
+    approved: "Approved by the Board, 12 Dec 2025"
+  },
+  values: [
+    { id: "V1", name: "Customer first", desc: "We start with what the customer needs and finish when it's solved." },
+    { id: "V2", name: "Ownership", desc: "We do what we say and own the result." },
+    { id: "V3", name: "Integrity", desc: "We're honest with customers, suppliers and each other." },
+    { id: "V4", name: "Keep improving", desc: "Small improvements every week add up." }
+  ],
+  themes: [
+    { id: "T1", name: "Profitable growth", desc: "Grow revenue faster than the market while protecting margin." },
+    { id: "T2", name: "Customer excellence", desc: "Make us the easiest supplier to work with." },
+    { id: "T3", name: "Operational efficiency", desc: "Deliver reliably at a lower cost to serve." },
+    { id: "T4", name: "People & digital", desc: "Skilled, engaged people with modern tools." }
+  ],
+  goals: [
+    { id: "G1", theme: "T1", name: "Reach $150M revenue by 2028", target: "$150M", year: 2028, owner: "CEO", objectives: ["F1", "C1"] },
+    { id: "G2", theme: "T1", name: "Lift EBITDA margin to 20%", target: "20%", year: 2028, owner: "CFO", objectives: ["F2", "I2"] },
+    { id: "G3", theme: "T2", name: "NPS of 50+ and churn under 6%", target: "NPS 50", year: 2027, owner: "CCO", objectives: ["C2", "I3"] },
+    { id: "G4", theme: "T3", name: "98% on-time delivery", target: "98%", year: 2027, owner: "COO", objectives: ["I1", "I2"] },
+    { id: "G5", theme: "T4", name: "Top-quartile engagement", target: "80%", year: 2028, owner: "CHRO", objectives: ["L1", "L2"] },
+    { id: "G6", theme: "T4", name: "Automate 30 core processes", target: "30", year: 2028, owner: "CIO", objectives: ["L3"] }
+  ],
+  /* start / end are quarters written as "2026-Q1"; progress is % complete. */
+  initiatives: [
+    { id: "SI1", goal: "G1", name: "Launch two new product lines", owner: "Maya Chen", start: "2026-Q1", end: "2027-Q2", budget: 2.4, progress: 55 },
+    { id: "SI2", goal: "G1", name: "Enter the northern region", owner: "Maya Chen", start: "2026-Q3", end: "2028-Q2", budget: 3.1, progress: 15 },
+    { id: "SI3", goal: "G2", name: "Procurement savings programme", owner: "Tom Becker", start: "2026-Q1", end: "2026-Q4", budget: 0.6, progress: 80 },
+    { id: "SI4", goal: "G3", name: "Customer service academy", owner: "Priya Nair", start: "2026-Q2", end: "2027-Q1", budget: 0.8, progress: 15 },
+    { id: "SI5", goal: "G3", name: "Self-service customer portal", owner: "Priya Nair", start: "2026-Q4", end: "2027-Q4", budget: 1.5, progress: 10 },
+    { id: "SI6", goal: "G4", name: "Warehouse management system", owner: "Daniel Okafor", start: "2026-Q1", end: "2027-Q1", budget: 2.0, progress: 35 },
+    { id: "SI7", goal: "G5", name: "Leadership development programme", owner: "Sara Lindqvist", start: "2026-Q2", end: "2028-Q4", budget: 0.9, progress: 30 },
+    { id: "SI8", goal: "G6", name: "Finance & HR automation", owner: "Tom Becker", start: "2026-Q3", end: "2027-Q3", budget: 1.2, progress: 25 }
+  ],
   objectives: [
     { id: "F1", p: "FIN", name: "Grow revenue", owner: "CEO", drivers: ["C1", "C2"] },
     { id: "F2", p: "FIN", name: "Improve profitability", owner: "CFO", drivers: ["I2", "C2"] },

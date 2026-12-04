@@ -8,13 +8,14 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 
 | Level | Page | What it shows |
 |---|---|---|
+| 0 · Strategy | `strategic-plan.html` | Strategic plan: vision, mission, values, strategic themes, goals (each linked to strategy map objectives and scored from them) and an initiative roadmap with budget, progress and schedule status |
 | Organisation | `index.html` | Organisation and perspective scores, objective status, department ranking, KPIs needing attention |
 | 1 · Corporate | `strategy-map.html` | Objectives in four perspectives (Financial, Customer, Internal Process, Learning & Growth) with cause-and-effect arrows. Click an objective for its KPIs and the departments it cascades to |
 | 2 · Corporate KPIs | `kpis.html` | Corporate scorecard: KPIs per objective with weight, target, actual, polarity, frequency. Filter by perspective, status or name |
 | 3 · Department | `departments.html?d=SAL` | Department scorecard, each KPI linked to the corporate KPI and objective it supports, plus the team's results |
 | 4 · Individual | `individual.html?e=E214` | Personal KPIs with line of sight to strategy (70%), competency ratings (30%), overall rating, review cycle and comments |
 | Organisation | `org-structure.html` | Org chart: CEO → divisions → departments → team members, each box coloured by its score and linking to its scorecard |
-| Administration | `manage.html` | Add, edit and delete objectives, corporate KPIs, departments, department KPIs, people and individual KPIs. Also export, import and reset the data |
+| Administration | `manage.html` | Add, edit and delete the plan statement, values, themes, goals, initiatives, objectives, corporate KPIs, departments, department KPIs, people and individual KPIs. Also export, import and reset the data |
 | Alignment | `cascade.html` | Collapsible tree: perspective → objective → corporate KPI → department KPI → individual KPI |
 
 ## Scoring rules used in the mockup
@@ -24,14 +25,15 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 - **Objective / department / individual KPI score** = weighted average of KPI achievements.
 - **Perspective score** = average of its objectives; **organisation score** = average of perspectives.
 - **Individual overall** = 70% KPI score + 30% competency score (average rating ÷ 5).
+- **Goal score** = average score of the strategy map objectives it's linked to. **Initiative status** compares % done with the share of its time that has passed (On track / Behind / Late).
 - **Rating**: 5 Outstanding ≥ 110%, 4 Exceeds ≥ 100%, 3 Meets ≥ 90%, 2 Partially meets ≥ 75%, 1 Below.
 
 ## Files
 
 ```
-index.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
+index.html, strategic-plan.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
 assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
-assets/app.js     scoring helpers and page renderers
+assets/app.js     scoring helpers and page renderers (incl. strategic plan)
 assets/admin.js   Manage page (add / edit / delete forms)
 assets/styles.css styles (light and dark mode)
 ```

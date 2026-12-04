@@ -59,11 +59,12 @@
   /* ---------- shell ---------- */
   const PAGES = [
     ["index.html", "Dashboard"],
+    ["strategic-plan.html", "Strategic plan"],
     ["strategy-map.html", "Strategy map"],
     ["kpis.html", "Corporate KPIs"],
     ["departments.html", "Departments"],
     ["individual.html", "Individuals"],
-    ["org-structure.html", "Organisation"],
+    ["org-structure.html", "Org chart"],
     ["cascade.html", "Cascade"],
     ["manage.html", "⚙ Manage"]
   ];
@@ -116,7 +117,7 @@
   pages.strategyMap = function () {
     const app = $("#app");
     app.innerHTML = `<div class="grid grid-side">
-      <div class="card"><div class="vision">Vision: ${esc(D.vision)}</div>
+      <div class="card"><div class="vision"><a href="strategic-plan.html" style="color:inherit">Vision: ${esc(D.vision)}</a></div>
         <div class="smap" id="smap"><svg class="links" id="links"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs></svg>
         ${D.perspectives.map((p) => `<div class="band"><div class="band-label" style="background:${p.color}">${p.name}</div><div class="band-objs">
           ${D.objectives.filter((o) => o.p === p.id).map((o) => { const s = objScore(o); return `<div class="obj" data-id="${o.id}" tabindex="0"><div class="obj-id">${o.id}</div><div class="obj-name">${esc(o.name)}</div>${pill(s)}</div>`; }).join("")}
@@ -154,6 +155,7 @@
       const depts = allDeptKpis().filter((dk) => ks.some((k) => k.id === dk.parent));
       $("#panel").innerHTML = `<div class="breadcrumb">${p.name}</div><h2><span class="tag">${o.id}</span> ${esc(o.name)}</h2>
         <p class="muted small">Owner: ${o.owner} · Score ${pill(s)}</p>
+        ${(D.goals || []).filter((g) => g.objectives.includes(o.id)).map((g) => `<p class="small" style="margin:0 0 6px">Delivers plan goal <a href="strategic-plan.html#${g.id}"><span class="tag">${g.id}</span> ${esc(g.name)}</a></p>`).join("")}
         <h3>Corporate KPIs</h3>
         ${ks.map((k) => { const a = achievement(k); return `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k.name)} <span class="muted small">${arrow(k)} · w${k.weight}%</span></span>${pill(a)}</div>
           <div class="muted small">Target ${fmt(k.target, k.unit)} · Actual ${fmt(k.actual, k.unit)} · ${k.freq}</div>${bar(a)}</div>`; }).join("")}
@@ -278,6 +280,52 @@
     $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
   };
 
+  /* ---------- strategic plan ---------- */
+  const qIndex = (q) => { const [y, n] = String(q).split("-Q").map(Number); return (y - D.plan.start) * 4 + (n - 1); };
+  const nowQuarter = () => qIndex(((D.period.match(/(\d{4})/) || [])[1] || D.plan.start) + "-Q" + ((D.period.match(/Q(\d)/) || [])[1] || 1));
+  const goalScore = (g) => avg(g.objectives.map((id) => byId(D.objectives, id)).filter(Boolean).map(objScore));
+  const goalInits = (g) => D.initiatives.filter((i) => i.goal === g.id);
+  const initStatus = (i) => {
+    const total = qIndex(i.end) - qIndex(i.start) + 1, nowQ = nowQuarter();
+    const expected = Math.max(0, Math.min(100, ((nowQ - qIndex(i.start) + 1) / total) * 100));
+    return i.progress >= 100 ? ["green", "Done"] : i.progress >= expected - 10 ? ["green", "On track"] : i.progress >= expected - 25 ? ["amber", "Behind"] : ["red", "Late"];
+  };
+  pages.strategicPlan = function () {
+    const P = D.plan, years = []; for (let y = P.start; y <= P.end; y++) years.push(y);
+    const nQ = years.length * 4;
+    const nowQ = nowQuarter();
+    const budget = D.initiatives.reduce((a, i) => a + (Number(i.budget) || 0), 0);
+    const planScore = avg(D.goals.map(goalScore));
+    $("#ptitle").textContent = P.title;
+    $("#app").innerHTML = `
+      <div class="toolbar" style="margin:-8px 0 16px"><span class="muted small">${esc(P.approved || "")} · ${P.start}–${P.end}</span><a class="btn ghost" style="margin-left:auto" href="manage.html?t=plan">✎ Edit plan</a></div>
+      <div class="grid grid-2" style="margin-bottom:16px">
+        <div class="card plan-statement"><div class="stat-label">Vision</div><p>${esc(D.vision)}</p></div>
+        <div class="card plan-statement"><div class="stat-label">Mission</div><p>${esc(P.mission)}</p></div>
+      </div>
+      <div class="card" style="margin-bottom:16px"><h2>Our values</h2><div class="values">${D.values.map((v) => `<div class="value"><b>${esc(v.name)}</b><span class="muted small">${esc(v.desc)}</span></div>`).join("")}</div></div>
+      <div class="grid grid-4" style="margin-bottom:16px">
+        <div class="card"><div class="stat-label">Plan progress (linked objectives)</div><div class="stat-value">${n1(planScore)}%</div>${pill(planScore, statusLabel[status(planScore)])}</div>
+        <div class="card"><div class="stat-label">Strategic themes</div><div class="stat-value">${D.themes.length}</div><span class="muted small">${D.goals.length} goals</span></div>
+        <div class="card"><div class="stat-label">Initiatives</div><div class="stat-value">${D.initiatives.length}</div><span class="muted small">${D.initiatives.filter((i) => initStatus(i)[0] !== "green").length} behind schedule</span></div>
+        <div class="card"><div class="stat-label">Initiative budget</div><div class="stat-value">$${budget.toFixed(1)}M</div><span class="muted small">over ${years.length} years</span></div>
+      </div>
+      <h2>Strategic themes and goals</h2>
+      <div class="themes">${D.themes.map((t) => `<div class="card theme"><h3>${esc(t.name)}</h3><p class="muted small" style="margin-top:0">${esc(t.desc)}</p>
+        ${D.goals.filter((g) => g.theme === t.id).map((g) => { const s = goalScore(g); return `<div class="goal" id="${g.id}">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b><span class="tag">${g.id}</span> ${esc(g.name)}</b>${pill(s)}</div>
+          <div class="muted small">Target ${esc(g.target)} by ${g.year} · ${esc(g.owner)}</div>${bar(s)}
+          <div class="small" style="margin-top:6px">Objectives: ${g.objectives.map((id) => { const o = byId(D.objectives, id); return o ? `<a href="strategy-map.html?o=${id}" title="${esc(o.name)}">${id}</a>` : ""; }).join(", ") || "–"}
+          · Initiatives: ${goalInits(g).length}</div></div>`; }).join("") || '<p class="muted small">No goals yet.</p>'}
+      </div>`).join("")}</div>
+      <div class="card" style="margin-top:16px"><h2>Initiative roadmap</h2><div class="table-wrap"><table class="roadmap">
+        <thead><tr><th>Initiative</th><th>Goal</th><th>Owner</th><th class="num">Budget</th><th class="num">Done</th>${years.map((y) => `<th colspan="4" class="yr">${y}</th>`).join("")}</tr></thead>
+        <tbody>${D.initiatives.map((i) => { const a = qIndex(i.start), b = qIndex(i.end), [st, sl] = initStatus(i);
+          return `<tr><td>${esc(i.name)} <span class="pill s-${st}">${sl}</span></td><td><span class="tag">${i.goal}</span></td><td class="muted">${esc(i.owner)}</td><td class="num">$${Number(i.budget).toFixed(1)}M</td><td class="num">${i.progress}%</td>
+          ${Array.from({ length: nQ }, (_, q) => `<td class="qcell ${q === nowQ ? "now" : ""} ${q % 4 === 0 ? "ystart" : ""}">${q >= a && q <= b ? `<span class="gbar s-${st} ${q === a ? "first" : ""} ${q === b ? "last" : ""}" style="--fill:${q < a + Math.round((b - a + 1) * i.progress / 100) ? 1 : .35}"></span>` : ""}</td>`).join("")}</tr>`; }).join("")}</tbody>
+      </table></div><p class="muted small" style="margin-bottom:0">Solid bars show work done, faded bars show work remaining. The highlighted column is the current quarter (${esc(D.period)}).</p></div>`;
+  };
+
   pages.orgStructure = function () {
     const card = (cls, name, role, score, href, extra = "") => `<a class="org-node ${cls} st-${status(score)}" href="${href}">
       <span class="avatar sm">${initials(name)}</span><span class="org-text"><b>${esc(name)}</b><span class="muted small">${esc(role)}</span>${extra}</span>
@@ -324,7 +372,7 @@
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
+  window.PMSApp = { qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {
     shell();

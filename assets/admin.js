@@ -35,7 +35,7 @@
       add: (v) => D.objectives.push(v),
       update: (r, v) => Object.assign(byId(D.objectives, r.id), v),
       deps: (r) => D.kpis.filter((k) => k.obj === r.id).map((k) => "corporate KPI " + k.name),
-      remove: (r) => { D.objectives.splice(D.objectives.indexOf(byId(D.objectives, r.id)), 1); D.objectives.forEach((o) => (o.drivers = o.drivers.filter((x) => x !== r.id))); }
+      remove: (r) => { D.objectives.splice(D.objectives.indexOf(byId(D.objectives, r.id)), 1); D.objectives.forEach((o) => (o.drivers = o.drivers.filter((x) => x !== r.id))); D.goals.forEach((g) => (g.objectives = g.objectives.filter((x) => x !== r.id))); }
     },
     kpis: {
       title: "Corporate KPIs", one: "corporate KPI",
@@ -116,9 +116,75 @@
       remove: (r) => r._e.kpis.splice(r._i, 1)
     }
   };
-  const TABS = [["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
+  const quarters = () => { const o = []; for (let y = D.plan.start; y <= D.plan.end; y++) for (let q = 1; q <= 4; q++) o.push([`${y}-Q${q}`, `${y} Q${q}`]); return o; };
+  Object.assign(ENT, {
+    plan: {
+      title: "Plan statement", one: "plan statement", noAdd: 1, noDelete: 1,
+      rows: () => [{ id: "PLAN", ...D.plan, vision: D.vision }],
+      cols: [["Plan", (r) => `<b>${esc(r.title)}</b><div class="muted small">${r.start}–${r.end} · ${esc(r.approved || "")}</div>`], ["Vision", (r) => esc(r.vision)], ["Mission", (r) => esc(r.mission)]],
+      fields: [
+        { k: "title", label: "Plan title", req: 1 }, { k: "approved", label: "Approval note" },
+        { k: "start", label: "Start year", type: "number" }, { k: "end", label: "End year", type: "number" },
+        { k: "vision", label: "Vision", type: "textarea", req: 1 }, { k: "mission", label: "Mission", type: "textarea", req: 1 }
+      ],
+      key: (r) => r.id,
+      update: (r, v) => { const { vision, ...rest } = v; Object.assign(D.plan, rest); D.vision = vision; },
+      validate: (v) => (v.end < v.start ? "End year must be after start year." : v.end - v.start > 9 ? "Keep the plan to 10 years or less." : "")
+    },
+    values: {
+      title: "Values", one: "value",
+      rows: () => D.values,
+      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Value", (r) => `<b>${esc(r.name)}</b>`], ["What it means", (r) => esc(r.desc)]],
+      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Value", req: 1 }, { k: "desc", label: "What it means", type: "textarea" }],
+      blank: () => ({ id: nextId("V", D.values), name: "", desc: "" }),
+      key: (r) => r.id, add: (v) => D.values.push(v), update: (r, v) => Object.assign(byId(D.values, r.id), v), deps: () => [],
+      remove: (r) => D.values.splice(D.values.indexOf(byId(D.values, r.id)), 1)
+    },
+    themes: {
+      title: "Strategic themes", one: "theme",
+      rows: () => D.themes,
+      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Theme", (r) => `<b>${esc(r.name)}</b>`], ["Description", (r) => esc(r.desc)], ["Goals", (r) => D.goals.filter((g) => g.theme === r.id).length, 1]],
+      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Theme", req: 1 }, { k: "desc", label: "Description", type: "textarea" }],
+      blank: () => ({ id: nextId("T", D.themes), name: "", desc: "" }),
+      key: (r) => r.id, add: (v) => D.themes.push(v), update: (r, v) => Object.assign(byId(D.themes, r.id), v),
+      deps: (r) => D.goals.filter((g) => g.theme === r.id).map((g) => "goal " + g.name),
+      remove: (r) => D.themes.splice(D.themes.indexOf(byId(D.themes, r.id)), 1)
+    },
+    goals: {
+      title: "Strategic goals", one: "goal",
+      rows: () => D.goals,
+      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Goal", (r) => esc(r.name)], ["Theme", (r) => esc(byId(D.themes, r.theme)?.name || "–")], ["Target", (r) => `${esc(r.target)} by ${r.year}`], ["Owner", (r) => esc(r.owner)], ["Objectives", (r) => r.objectives.join(", ") || "–"]],
+      fields: [
+        { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Goal", req: 1 },
+        { k: "theme", label: "Theme", type: "select", options: () => D.themes.map((t) => [t.id, t.name]) },
+        { k: "owner", label: "Owner", req: 1 }, { k: "target", label: "Target", req: 1 }, { k: "year", label: "By year", type: "number" },
+        { k: "objectives", label: "Delivered through strategy map objectives", type: "multi", options: () => D.objectives.map((o) => [o.id, o.id + " " + o.name]) }
+      ],
+      blank: () => ({ id: nextId("G", D.goals), name: "", theme: D.themes[0]?.id, owner: "", target: "", year: D.plan.end, objectives: [] }),
+      key: (r) => r.id, add: (v) => D.goals.push(v), update: (r, v) => Object.assign(byId(D.goals, r.id), v),
+      deps: (r) => D.initiatives.filter((i) => i.goal === r.id).map((i) => "initiative " + i.name),
+      remove: (r) => D.goals.splice(D.goals.indexOf(byId(D.goals, r.id)), 1)
+    },
+    initiatives: {
+      title: "Strategic initiatives", one: "initiative",
+      rows: () => D.initiatives,
+      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Initiative", (r) => esc(r.name)], ["Goal", (r) => r.goal], ["Owner", (r) => esc(r.owner)], ["When", (r) => `${r.start.replace("-", " ")} → ${r.end.replace("-", " ")}`], ["Budget", (r) => "$" + Number(r.budget).toFixed(1) + "M", 1], ["Done", (r) => r.progress + "%", 1]],
+      fields: [
+        { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Initiative", req: 1 },
+        { k: "goal", label: "Goal", type: "select", options: () => D.goals.map((g) => [g.id, g.id + " " + g.name]) },
+        { k: "owner", label: "Owner", req: 1, list: () => [...D.departments.map((d) => d.head), ...D.employees.map((e) => e.name)] },
+        { k: "start", label: "Start", type: "select", options: quarters }, { k: "end", label: "End", type: "select", options: quarters },
+        { k: "budget", label: "Budget ($M)", type: "number" }, { k: "progress", label: "Progress (%)", type: "number" }
+      ],
+      blank: () => ({ id: nextId("SI", D.initiatives), name: "", goal: D.goals[0]?.id, owner: "", start: `${D.plan.start}-Q1`, end: `${D.plan.start}-Q4`, budget: 0, progress: 0 }),
+      key: (r) => r.id, add: (v) => D.initiatives.push(v), update: (r, v) => Object.assign(byId(D.initiatives, r.id), v), deps: () => [],
+      remove: (r) => D.initiatives.splice(D.initiatives.indexOf(byId(D.initiatives, r.id)), 1),
+      validate: (v) => (A.qIndex(v.end) < A.qIndex(v.start) ? "End must be after start." : v.progress < 0 || v.progress > 100 ? "Progress must be 0–100." : "")
+    }
+  });
+  const TABS = [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
 
-  let tab = ENT[A.qs("t")] ? A.qs("t") : "objectives";
+  let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
   let query = "";
 
@@ -137,13 +203,13 @@
     $("#tools").innerHTML = `
       ${E.filter ? `<select id="flt"><option value="">All ${E.filter === ENT.deptKpis.filter ? "departments" : "people"}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
-      <button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`;
+      ${E.noAdd ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
     $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
-        <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button><button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button></div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
+        <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
       </tbody></table>`;
     document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => { tab = b.dataset.t; filter = ""; query = ""; history.replaceState(null, "", "?t=" + tab); draw(); }));
-    $("#add").onclick = () => openForm(null);
+    if ($("#add")) $("#add").onclick = () => openForm(null);
     $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
     const find = (key) => E.rows().find((r) => E.key(r) === key);
@@ -154,6 +220,7 @@
   function field(f, v, rec, editing) {
     const id = "f_" + f.k, req = f.req ? "required" : "";
     if (f.type === "select") return `<label>${f.label}<select id="${id}">${f.options(rec).map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    if (f.type === "textarea") return `<label class="full">${f.label}<textarea id="${id}" rows="3" ${req}>${esc(v ?? "")}</textarea></label>`;
     if (f.type === "multi") return `<fieldset class="full"><legend>${f.label}</legend><div class="checks">${f.options(rec).map(([o, l]) => `<label class="check"><input type="checkbox" name="${id}" value="${esc(o)}" ${(v || []).includes(o) ? "checked" : ""}> ${esc(l)}</label>`).join("") || '<span class="muted small">No other objectives</span>'}</div></fieldset>`;
     const list = f.list ? `<datalist id="${id}_l">${[...new Set(f.list())].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` : "";
     const ro = f.idField && editing ? "readonly title=\"IDs can't be changed because other levels link to them\"" : "";
@@ -179,11 +246,12 @@
       });
       if (!editing && v.id !== undefined && E.rows().some((r) => r.id === v.id)) { $("#err").textContent = `ID ${v.id} is already used.`; return; }
       if (E.fields.some((f) => f.type === "number" && isNaN(v[f.k]))) { $("#err").textContent = "Target, actual and weight must be numbers."; return; }
+      const bad = E.validate && E.validate(v); if (bad) { $("#err").textContent = bad; return; }
       if (v.target === 0 && v.polarity === "up") { $("#err").textContent = "Target can't be 0."; return; }
       if (v.actual === 0 && v.polarity === "down") { $("#err").textContent = "For lower-is-better KPIs, actual can't be 0."; return; }
       editing ? E.update(row, v) : E.add(v);
       dlg.close();
-      commit(`${editing ? "Updated" : "Added"} ${E.one} “${v.name || v.id}”.`);
+      commit(`${editing ? "Updated" : "Added"} ${E.one} “${v.name || v.title || v.id}”.`);
     };
   }
 
@@ -213,6 +281,6 @@
     draw();
     const ed = A.qs("edit");
     if (ed) { const r = ENT[tab].rows().find((x) => ENT[tab].key(x) === ed); if (r) openForm(r); }
-    else if (A.qs("add")) openForm(null);
+    else if (A.qs("add") && !ENT[tab].noAdd) openForm(null);
   };
 })();

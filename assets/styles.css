@@ -177,3 +177,22 @@ legend { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 4px;
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 20px); background: var(--text); color: var(--surface); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media print { .topbar, .toolbar, footer { display: none; } }
+
+/* Strategic plan */
+.plan-statement p { font-size: 17px; font-weight: 600; margin: 6px 0 0; line-height: 1.45; }
+.values { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.value { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border-left: 3px solid var(--accent); }
+.themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.theme { border-top: 3px solid var(--accent); }
+.theme:nth-child(4n+2) { border-top-color: var(--p-cus); } .theme:nth-child(4n+3) { border-top-color: var(--p-int); } .theme:nth-child(4n+4) { border-top-color: var(--p-lrn); }
+.goal { padding: 10px 0; border-top: 1px solid var(--border); scroll-margin-top: 80px; }
+.goal:target { background: var(--accent-soft); margin: 0 -8px; padding: 10px 8px; border-radius: 6px; }
+.goal .bar { margin-top: 6px; }
+.roadmap th.yr { text-align: center; border-left: 1px solid var(--border); }
+.roadmap td.qcell { padding: 9px 0; min-width: 22px; }
+.roadmap td.ystart { border-left: 1px solid var(--border); }
+.roadmap td.now { background: var(--accent-soft); }
+.roadmap td .pill { margin-left: 4px; font-size: 11px; }
+.gbar { display: block; height: 12px; opacity: var(--fill); }
+.gbar.s-green { background: var(--green); } .gbar.s-amber { background: var(--amber); } .gbar.s-red { background: var(--red); }
+.gbar.first { border-radius: 6px 0 0 6px; margin-left: 3px; } .gbar.last { border-radius: 0 6px 6px 0; margin-right: 3px; }
