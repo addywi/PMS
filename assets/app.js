@@ -56,26 +56,16 @@
   /* Every KPI is one of five basic formulas. A and B are the inputs for the current quarter;
      when they are entered, the actual is calculated from them. */
   const FORMULAS = {
-    count: { name: "Count", calc: "A", a: "Number counted", b: null,
-      eg: "Number of satisfied customers · number of workplace accidents · number of sales",
-      use: "The easiest way to put a quantity to what you observe. Works well when the population you observe stays about the same size over time.",
-      watch: "When the population grows or shrinks, counts mislead. Use a percentage instead." },
-    percent: { name: "Percentage", calc: "A ÷ B × 100", a: "Number with the result", b: "Total population",
-      eg: "% of customers who are satisfied · % of employees injured at work · % of sales calls that resulted in a sale",
-      use: "Shows how much of a population matches the result, so it stays fair when the population changes size.",
-      watch: "Treats the result as yes or no. It doesn't show the degree, such as how satisfied or how badly injured." },
-    sum: { name: "Sum / total", calc: "A", a: "Total", b: null,
-      eg: "Total time spent on sales calls · total sales revenue invoiced",
-      use: "A continuous measure (any value, including decimals) for amounts such as money, time or volume.",
-      watch: "Like counts, totals mislead when the scope or opportunity changes size from period to period." },
-    average: { name: "Average", calc: "A ÷ B", a: "Sum of values", b: "Number of items or people",
-      eg: "Average customer satisfaction rating · average days lost to injury per employee · average revenue per sales call",
-      use: "Shows the overall degree or extent of a result, not just whether it happens.",
-      watch: "Volatile with small populations (2 or 3 values is next to useless), skewed by outliers and by lopsided distributions. Consider leaving outliers out with a footnote, or using a median." },
-    ratio: { name: "Ratio", calc: "A ÷ B", a: "Numerator total (output)", b: "Denominator total (input)",
-      eg: "Revenue received ÷ revenue invoiced · revenue ÷ hours spent on the sales calls that generated it",
-      use: "Divides one total by another total from the same population, which makes it a good productivity measure (output ÷ input).",
-      watch: "Unlike an average, the denominator is another measure, not a count of the population. Make sure both totals cover the same scope and period." }
+    count: { name: "Count", calc: "A", a: "Count", b: null,
+      tip: "Count of things, e.g. number of sales. Fine when the population stays the same size; use a percentage when it changes." },
+    percent: { name: "Percentage", calc: "A ÷ B × 100", a: "Achieved", b: "Total",
+      tip: "Share of a population with the result, e.g. % of satisfied customers. Stays fair when the population changes, but is yes/no only." },
+    sum: { name: "Sum", calc: "A", a: "Sum", b: null,
+      tip: "A total amount, e.g. total revenue or hours. Can mislead when the scope changes size." },
+    ratio: { name: "Ratio", calc: "A ÷ B", a: "Numerator", b: "Denominator",
+      tip: "One total divided by another, e.g. revenue ÷ hours worked. Good for productivity (output ÷ input)." },
+    average: { name: "Average", calc: "A ÷ B", a: "Total", b: "Number of items",
+      tip: "A total divided by how many, e.g. average revenue per call. Unreliable with very few items or big outliers." }
   };
   function inferFormula(k) {
     const n = String(k.name || "");
@@ -94,6 +84,13 @@
     let v = type === "count" || type === "sum" ? Number(a) : Number(a) / Number(b);
     if (type === "percent" || ((type === "ratio" || type === "average") && unit === "%")) v *= 100;
     return Math.round(v * 100) / 100;
+  }
+  /* One line such as "45 ÷ 60 × 100 = 75%". */
+  function fxLine(type, a, b, unit) {
+    const F = FORMULAS[type] || FORMULAS.sum, n = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    if (a == null || a === "" || isNaN(a)) return "";
+    const v = calcFormula(type, a, b, unit), x100 = type === "percent" || ((type === "ratio" || type === "average") && unit === "%");
+    return `${n(a)}${F.b ? ` ÷ ${b == null || b === "" ? "?" : n(b)}` : ""}${x100 ? " × 100" : ""} = ${v == null ? "?" : fmt(v, unit)}`;
   }
   const calcSteps = (type, unit) => { const F = FORMULAS[type]; return F.calc + ((type === "ratio" || type === "average") && unit === "%" ? " × 100" : ""); };
   /* Give every KPI a formula type (older data and the sample data don't have one). */
@@ -418,12 +415,8 @@
     </button>`;
   }
   function formulaBox(k) {
-    const t = formulaOf(k), F = FORMULAS[t], hasIn = k.inA != null && k.inA !== "";
-    const calc = hasIn ? calcFormula(t, k.inA, k.inB, k.unit) : null;
-    return `<div class="fx-box"><div class="fx-head"><span class="fx-badge">${esc(F.name)}</span><b>How it's measured</b><code class="fx-calc">${esc(calcSteps(t, k.unit))}</code></div>
-      ${hasIn ? `<div class="fx-inputs"><span><span class="muted small">A · ${esc(k.aLabel || F.a)}</span><b>${fmt(Number(k.inA), "#")}</b></span>${F.b ? `<span class="fx-op">÷</span><span><span class="muted small">B · ${esc(k.bLabel || F.b)}</span><b>${fmt(Number(k.inB), "#")}</b></span>` : ""}<span class="fx-op">=</span><span><span class="muted small">This quarter</span><b>${calc == null ? "–" : fmt(calc, k.unit)}</b></span></div>`
-        : `<p class="muted small" style="margin:6px 0">A: ${esc(k.aLabel || F.a)}${F.b ? ` · B: ${esc(k.bLabel || F.b)}` : ""}. No inputs entered for this quarter; the actual was entered directly.</p>`}
-      <p class="small" style="margin:6px 0 2px"><b>Use it when:</b> ${esc(F.use)}</p><p class="small muted" style="margin:0"><b>Watch out:</b> ${esc(F.watch)}</p></div>`;
+    const t = formulaOf(k), F = FORMULAS[t], line = fxLine(t, k.inA, k.inB, k.unit);
+    return `<p class="fx-line"><span class="fx-badge">${esc(F.name)}</span> <code>${esc(line || calcSteps(t, k.unit))}</code>${line ? "" : '<span class="muted small"> · actual entered directly</span>'} <span class="fx-q" title="${esc(F.tip)}" tabindex="0">?</span></p>`;
   }
 
   function kpiDrawer(k, lv, ent) {
@@ -670,7 +663,7 @@
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { FORMULAS, formulaOf, calcFormula, calcSteps, inferFormula, applyTheme, refreshBrand, brandHtml, brandInitials, ring, YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
+  window.PMSApp = { FORMULAS, formulaOf, calcFormula, calcSteps, fxLine, inferFormula, applyTheme, refreshBrand, brandHtml, brandInitials, ring, YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
     mapEnts, LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {

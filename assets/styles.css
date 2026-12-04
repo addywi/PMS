@@ -479,3 +479,6 @@ input[type=color] { width: 42px; height: 30px; border: 1px solid var(--border); 
 .fx-op { font-size: 20px; font-weight: 700; color: var(--muted); padding-bottom: 8px; }
 .fx-help .fx-box { margin: 0; }
 .form-grid label[hidden] { display: none; }
+.fx-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.fx-line code { font-size: 13px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; }
+.fx-q { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border); font-size: 11px; font-weight: 700; color: var(--muted); cursor: help; }

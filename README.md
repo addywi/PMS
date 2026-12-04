@@ -43,17 +43,17 @@ Manage › Setup › **Financial years** adds, edits and deletes years. **Roll o
 
 ## KPI formulas
 
-Every scorecard KPI uses one of five basic formulas, chosen in its Manage form:
+Each scorecard KPI uses one of five simple formulas, picked from a dropdown in its Manage form:
 
-| Formula | Calculation | Example |
+| Formula | Inputs | Calculation |
 |---|---|---|
-| Count | A | Number of workplace accidents |
-| Percentage | A ÷ B × 100 | % of customers who are satisfied |
-| Sum / total | A | Total sales revenue invoiced |
-| Average | A ÷ B | Average revenue per sales call |
-| Ratio | A ÷ B | Revenue received ÷ revenue invoiced |
+| Count | Count | A |
+| Percentage | Achieved, Total | A ÷ B × 100 |
+| Sum | Sum | A |
+| Ratio | Numerator, Denominator | A ÷ B |
+| Average | Total, Number of items | A ÷ B |
 
-Name inputs A and B for each KPI and enter them for the current quarter to have the actual calculated, or leave A blank and type the actual. The form and the KPI details panel explain when each formula fits and what to watch out for. The Excel KPI template carries the formula, the A/B names and the current-quarter A and B.
+Enter the inputs to have the actual calculated (the form shows a line such as `45 ÷ 60 × 100 = 75%`), or leave them blank and type the actual. Hover the **?** for when to use each formula. The Excel KPI template has Formula, Input A and Input B columns.
 
 ## Appearance
 

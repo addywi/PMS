@@ -8,14 +8,13 @@
   const FREQ = ["Weekly", "Monthly", "Quarterly", "Annual"].map((x) => [x, x]);
   const allK = (lvKey) => A.LV[lvKey].list().flatMap((o) => (o.kpis || []).map((k) => ({ ...k, _o: o })));
   const tag = (r) => `<span class="tag">${esc(r.id)}</span>`;
-  const FX = () => Object.entries(A.FORMULAS).map(([k, F]) => [k, `${F.name} (${F.calc})`]);
+  const FX = () => Object.entries(A.FORMULAS).map(([k, F]) => [k, F.name]);
   const measure = [
     { k: "unit", label: "Unit", type: "select", options: () => UNITS },
     { k: "polarity", label: "Polarity", type: "select", options: () => POL },
     { k: "formula", label: "KPI formula", type: "select", options: FX },
+    { k: "inA", label: "Value", type: "number", blankNull: 1 }, { k: "inB", label: "Total", type: "number", blankNull: 1 },
     { k: "_fxhelp", type: "info" },
-    { k: "aLabel", label: "Input A is…" }, { k: "inA", label: "A this quarter", type: "number", blankNull: 1 },
-    { k: "bLabel", label: "Input B is…" }, { k: "inB", label: "B this quarter", type: "number", blankNull: 1 },
     { k: "target", label: "Target", type: "number" },
     { k: "actual", label: "Actual (blank if not in yet)", type: "number" },
     { k: "weight", label: "Weight (%)", type: "number" },
@@ -77,7 +76,7 @@
     };
   }
   const ach = (r) => pill(achievement(r));
-  const fxCol = (r) => { const t = A.formulaOf(r); return `<span class="fx-badge" title="${esc(A.calcSteps(t, r.unit))}">${esc(A.FORMULAS[t].name)}</span>${r.inA != null && r.inA !== "" ? ' <span class="muted small" title="Actual calculated from inputs">ƒ</span>' : ""}`; };
+  const fxCol = (r) => { const t = A.formulaOf(r), line = A.fxLine(t, r.inA, r.inB, r.unit); return `<span class="fx-badge" title="${esc(line || A.FORMULAS[t].tip)}">${esc(A.FORMULAS[t].name)}</span>`; };
   const nextId = (prefix, list) => { let n = list.length + 1; while (list.some((x) => x.id === prefix + n)) n++; return prefix + n; };
 
   /* Each entity: how to list rows, which fields the form has, and how to save / delete / check dependents. */
@@ -492,15 +491,14 @@
     /* KPI formula: show help, hide B when the formula has none, and calculate the actual from A and B. */
     if ($("#f_formula")) {
       const wrap = (id) => $("#" + id).closest("label");
+      const setLabel = (id, text) => { const l = wrap(id); l.firstChild.textContent = text; };
       const sync = () => {
-        const t = $("#f_formula").value, F = A.FORMULAS[t], unit = $("#f_unit").value;
-        $("#f__fxhelp").innerHTML = `<div class="fx-box"><div class="fx-head"><span class="fx-badge">${esc(F.name)}</span><code class="fx-calc">${esc(A.calcSteps(t, unit))}</code></div><p class="small" style="margin:6px 0 2px"><b>Examples:</b> ${esc(F.eg)}</p><p class="small" style="margin:2px 0"><b>Use it when:</b> ${esc(F.use)}</p><p class="small muted" style="margin:0"><b>Watch out:</b> ${esc(F.watch)}</p><p class="small muted" style="margin:6px 0 0">Enter A${F.b ? " and B" : ""} to calculate the actual, or leave A blank and type the actual yourself.</p></div>`;
-        $("#f_aLabel").placeholder = F.a; $("#f_bLabel").placeholder = F.b || "";
-        ["f_bLabel", "f_inB"].forEach((id) => (wrap(id).hidden = !F.b));
-        const a = $("#f_inA").value.trim(), c = a === "" ? null : A.calcFormula(t, Number(a), Number($("#f_inB").value), unit);
+        const t = $("#f_formula").value, F = A.FORMULAS[t], unit = $("#f_unit").value, a = $("#f_inA").value.trim();
+        setLabel("f_inA", F.a); setLabel("f_inB", F.b || ""); wrap("f_inB").hidden = !F.b;
+        const line = A.fxLine(t, a === "" ? null : Number(a), $("#f_inB").value.trim(), unit);
+        $("#f__fxhelp").innerHTML = `<p class="fx-line"><b>${esc(F.name)}</b> <code>${esc(line || A.calcSteps(t, unit).replace("A", F.a).replace("B", F.b || ""))}</code> <span class="fx-q" title="${esc(F.tip)}" tabindex="0">?</span>${a === "" ? '<span class="muted small"> Leave blank to type the actual yourself.</span>' : ""}</p>`;
         $("#f_actual").readOnly = a !== "";
-        if (a !== "") $("#f_actual").value = c == null ? "" : c;
-        wrap("f_actual").title = a !== "" ? "Calculated from A and B" : "";
+        if (a !== "") { const c = A.calcFormula(t, Number(a), $("#f_inB").value.trim(), unit); $("#f_actual").value = c == null ? "" : c; }
       };
       ["f_formula", "f_unit", "f_inA", "f_inB"].forEach((id) => $("#" + id).addEventListener("input", sync));
       $("#f_formula").addEventListener("change", sync); sync();
@@ -528,7 +526,7 @@
         const F = A.FORMULAS[v.formula];
         if (!F.b) v.inB = null;
         if (v.inA != null) {
-          if (F.b && (v.inB == null || v.inB === 0)) { $("#err").textContent = `Enter B (${v.bLabel || F.b}), and it can't be 0. Or clear A to type the actual yourself.`; return; }
+          if (F.b && (v.inB == null || v.inB === 0)) { $("#err").textContent = `Enter ${F.b.toLowerCase()} (it can't be 0), or clear ${F.a.toLowerCase()} and type the actual yourself.`; return; }
           v.actual = A.calcFormula(v.formula, v.inA, v.inB, v.unit);
         } else v.inB = null;
       }

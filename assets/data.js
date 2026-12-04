@@ -71,9 +71,9 @@ window.PMS = {
      history = the previous quarters' actuals, oldest first; "actual" is the current quarter. */
   kpis: [
     { id: "K-F1a", obj: "F1", name: "Revenue", unit: "$M", target: 120, actual: 114, polarity: "up", weight: 60, freq: "Monthly", history: [100, 103, 101, 108] },
-    { id: "K-F1b", obj: "F1", name: "Revenue from new products", unit: "%", target: 15, actual: 16.5, polarity: "up", weight: 40, freq: "Quarterly", formula: "percent", aLabel: "Revenue from products launched in the last 3 years ($M)", bLabel: "Total revenue ($M)", inA: 18.81, inB: 114, history: [12.5, 13.8, 14.1, 15.2] },
+    { id: "K-F1b", obj: "F1", name: "Revenue from new products", unit: "%", target: 15, actual: 16.5, polarity: "up", weight: 40, freq: "Quarterly", formula: "percent", inA: 18.81, inB: 114, history: [12.5, 13.8, 14.1, 15.2] },
     { id: "K-F2a", obj: "F2", name: "EBITDA margin", unit: "%", target: 18, actual: 16.9, polarity: "up", weight: 70, freq: "Monthly", history: [17.2, 16.1, 16.4, 17.5] },
-    { id: "K-F2b", obj: "F2", name: "Operating cost / revenue", unit: "%", target: 62, actual: 64, polarity: "down", weight: 30, freq: "Monthly", formula: "ratio", aLabel: "Operating cost ($M)", bLabel: "Revenue ($M)", inA: 72.96, inB: 114, history: [65, 64.5, 63.8, 63.5] },
+    { id: "K-F2b", obj: "F2", name: "Operating cost / revenue", unit: "%", target: 62, actual: 64, polarity: "down", weight: 30, freq: "Monthly", formula: "ratio", inA: 72.96, inB: 114, history: [65, 64.5, 63.8, 63.5] },
     { id: "K-C1a", obj: "C1", name: "New customers acquired", unit: "#", target: 240, actual: 251, polarity: "up", weight: 100, freq: "Monthly", history: [205, 218, 226, 239] },
     { id: "K-C2a", obj: "C2", name: "Net Promoter Score", unit: "pts", target: 45, actual: 41, polarity: "up", weight: 60, freq: "Quarterly", history: [46, 44, 45, 43] },
     { id: "K-C2b", obj: "C2", name: "Customer churn", unit: "%", target: 8, actual: 9.6, polarity: "down", weight: 40, freq: "Quarterly", history: [8.4, 8.9, 9.1, 9.3] },
