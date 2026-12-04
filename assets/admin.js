@@ -323,7 +323,7 @@
     const [gName] = groupOf(tab), cnt = (k) => ENT[k].rows().length;
     const label = (t) => groupOf(t)[2].find(([k]) => k === t)[1];
     const og = openGroup === null ? gName : openGroup;
-    $(".mg").classList.toggle("rail", rail);
+    document.body.classList.toggle("mg-rail", rail);
     $("#tabs").innerHTML = `<div class="mg-nav-in">
       <div class="mg-top"><span class="mg-top-t">Manage</span><button class="mg-fold" id="fold" title="${rail ? "Expand menu" : "Collapse menu"}" aria-label="${rail ? "Expand menu" : "Collapse menu"}" aria-expanded="${!rail}">${rail ? "»" : "«"}</button></div>
       ${TAB_GROUPS.map(([g, icon, tabs]) => {
@@ -458,7 +458,6 @@
   A.pages.manage = function () {
     $("#app").innerHTML = `
       <div class="card mg">
-        <nav class="mg-nav" id="tabs" aria-label="What to manage"></nav>
         <div class="mg-main">
           <label class="mg-pick"><span class="small muted">What to manage</span><select id="tabSel"></select></label>
           <div class="small" id="crumb"></div>
@@ -472,6 +471,10 @@
         <span style="margin-left:auto"></span><button class="btn ghost" id="tpl" title="Excel sheet with every KPI, its target and an actual for each quarter">⬇ KPI data template</button><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
       <dialog id="dlg"></dialog><div id="toast" role="status"></div>`;
     const X = window.PMSExcel, noXL = () => (X && X.ready() ? false : (toast("The Excel library didn't load."), true));
+    /* The menu is an app-style panel flush with the left edge of the window, outside the centred page. */
+    const side = document.createElement("aside"); side.className = "mg-nav"; side.id = "tabs"; side.setAttribute("aria-label", "What to manage");
+    document.querySelector("main").before(side);
+    document.body.classList.add("mg-app");
     $("#exp").onclick = () => { if (!noXL()) { X.exportAll(); toast("Exported to Excel."); } };
     $("#tpl").onclick = () => { if (!noXL()) { X.downloadTemplate(); toast("KPI data template downloaded."); } };
     $("#imp").onchange = async (e) => {
