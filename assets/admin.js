@@ -298,9 +298,10 @@
     ["Scorecard KPIs", "▤", [["kpis", "Corporate", 1], ["dirKpis", "Director", 2], ["deptKpis", "Department", 3], ["unitKpis", "Unit", 4], ["indKpis", "Individual", 5]]]
   ];
   const groupOf = (k) => TAB_GROUPS.find(([, , tabs]) => tabs.some(([t]) => t === k));
-  const closed = new Set(); // groups the user folded away; the active group always stays open
-  try { JSON.parse(localStorage.getItem("pms-manage-closed") || "[]").forEach((g) => closed.add(g)); } catch (_) {}
-  const saveClosed = () => { try { localStorage.setItem("pms-manage-closed", JSON.stringify([...closed])); } catch (_) {} };
+  /* Left menu state: one group open at a time (accordion), and the whole menu can fold to an icon rail. */
+  const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  let openGroup = null; /* null = follow the group of the open tab */
+  let rail = pref("pms-manage-rail") === "1";
 
   let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
@@ -321,12 +322,17 @@
     if (query) rows = rows.filter((r) => JSON.stringify(r, (k, v) => (k.startsWith("_") ? undefined : v)).toLowerCase().includes(query));
     const [gName] = groupOf(tab), cnt = (k) => ENT[k].rows().length;
     const label = (t) => groupOf(t)[2].find(([k]) => k === t)[1];
-    $("#tabs").innerHTML = TAB_GROUPS.map(([g, icon, tabs]) => {
-      const open = g === gName || !closed.has(g);
-      return `<div class="mg-group ${open ? "open" : ""}">
-        <button class="mg-head" data-g="${g}" aria-expanded="${open}"><span class="mg-ico">${icon}</span>${g}<span class="mg-total">${tabs.reduce((a, [k]) => a + cnt(k), 0)}</span><span class="mg-caret">▸</span></button>
+    const og = openGroup === null ? gName : openGroup;
+    $(".mg").classList.toggle("rail", rail);
+    $("#tabs").innerHTML = `<div class="mg-nav-in">
+      <div class="mg-top"><span class="mg-top-t">Manage</span><button class="mg-fold" id="fold" title="${rail ? "Expand menu" : "Collapse menu"}" aria-label="${rail ? "Expand menu" : "Collapse menu"}" aria-expanded="${!rail}">${rail ? "»" : "«"}</button></div>
+      ${TAB_GROUPS.map(([g, icon, tabs]) => {
+        const open = !rail && g === og, here = g === gName;
+        return `<div class="mg-group ${open ? "open" : ""} ${here ? "here" : ""}">
+        <button class="mg-head" data-g="${g}" aria-expanded="${open}" title="${g}"><span class="mg-ico">${icon}</span><span class="mg-gname">${g}</span><span class="mg-total">${tabs.reduce((a, [k]) => a + cnt(k), 0)}</span><span class="mg-caret" aria-hidden="true">›</span></button>
         <div class="mg-items">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${n ? `<span class="mg-lvl">${n}</span>` : ""}<span class="mg-lbl">${l}</span><span class="count">${cnt(k)}</span></button>`).join("")}</div></div>`;
-    }).join("");
+      }).join("")}
+      </div>`;
     $("#tabSel").innerHTML = TAB_GROUPS.map(([g, , tabs]) => `<optgroup label="${g}">${tabs.map(([k, l, n]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${n ? n + " · " : ""}${l} (${cnt(k)})</option>`).join("")}</optgroup>`).join("");
     $("#crumb").innerHTML = `<span class="muted">${gName}</span> <span class="muted">›</span> <b>${label(tab)}</b>`;
     $("#mgTitle").textContent = E.title;
@@ -342,10 +348,16 @@
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
         <td class="num"><div class="row-actions">${E.rowActions ? E.rowActions(r) : ""}${locked(tab) ? '<span class="muted small">Read-only</span>' : `<button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
       </tbody></table>`;
-    const go = (t) => { tab = t; filter = ""; query = ""; history.replaceState(null, "", "?t=" + tab); draw(); };
+    const go = (t) => { tab = t; filter = ""; query = ""; openGroup = null; history.replaceState(null, "", "?t=" + tab); draw(); };
     document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => go(b.dataset.t)));
     $("#tabSel").onchange = (e) => go(e.target.value);
-    document.querySelectorAll(".mg-head").forEach((b) => (b.onclick = () => { const g = b.dataset.g; if (g === gName) return; closed.has(g) ? closed.delete(g) : closed.add(g); saveClosed(); draw(); }));
+    document.querySelectorAll(".mg-head").forEach((b) => (b.onclick = () => {
+      const g = b.dataset.g;
+      if (rail) { rail = false; pref("pms-manage-rail", "0"); openGroup = g; } /* a rail icon opens the menu on that group */
+      else openGroup = g === og ? "" : g; /* accordion: open this one, or fold it if it's already open */
+      draw();
+    }));
+    $("#fold").onclick = () => { rail = !rail; pref("pms-manage-rail", rail ? "1" : "0"); draw(); };
     if ($("#add")) $("#add").onclick = () => openForm(null);
     $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
