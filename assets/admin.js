@@ -237,11 +237,15 @@
     }
   });
   const TAB_GROUPS = [
-    ["Strategy", [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"]]],
-    ["Strategy maps", [["objectives", "1 Corporate"], ["dirObjs", "2 Director"], ["deptObjs", "3 Department"]]],
-    ["Organisation", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
-    ["Scorecard KPIs", [["kpis", "1 Corporate"], ["dirKpis", "2 Director"], ["deptKpis", "3 Department"], ["unitKpis", "4 Unit"], ["indKpis", "5 Individual"]]]
+    ["Strategy", "◎", [["plan", "Plan statement"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"]]],
+    ["Strategy maps", "◇", [["objectives", "Corporate", 1], ["dirObjs", "Director", 2], ["deptObjs", "Department", 3]]],
+    ["Organisation", "▦", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
+    ["Scorecard KPIs", "▤", [["kpis", "Corporate", 1], ["dirKpis", "Director", 2], ["deptKpis", "Department", 3], ["unitKpis", "Unit", 4], ["indKpis", "Individual", 5]]]
   ];
+  const groupOf = (k) => TAB_GROUPS.find(([, , tabs]) => tabs.some(([t]) => t === k));
+  const closed = new Set(); // groups the user folded away; the active group always stays open
+  try { JSON.parse(localStorage.getItem("pms-manage-closed") || "[]").forEach((g) => closed.add(g)); } catch (_) {}
+  const saveClosed = () => { try { localStorage.setItem("pms-manage-closed", JSON.stringify([...closed])); } catch (_) {} };
 
   let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
@@ -258,7 +262,18 @@
     let rows = E.rows();
     if (E.filter && filter) rows = rows.filter((r) => E.filterKey(r) === filter);
     if (query) rows = rows.filter((r) => JSON.stringify(r, (k, v) => (k.startsWith("_") ? undefined : v)).toLowerCase().includes(query));
-    $("#tabs").innerHTML = TAB_GROUPS.map(([g, tabs]) => `<div class="tab-group"><span class="tab-group-label">${g}</span>${tabs.map(([k, l]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}">${l} <span class="count">${ENT[k].rows().length}</span></button>`).join("")}</div>`).join("");
+    const [gName] = groupOf(tab), cnt = (k) => ENT[k].rows().length;
+    const label = (t) => groupOf(t)[2].find(([k]) => k === t)[1];
+    $("#tabs").innerHTML = TAB_GROUPS.map(([g, icon, tabs]) => {
+      const open = g === gName || !closed.has(g);
+      return `<div class="mg-group ${open ? "open" : ""}">
+        <button class="mg-head" data-g="${g}" aria-expanded="${open}"><span class="mg-ico">${icon}</span>${g}<span class="mg-total">${tabs.reduce((a, [k]) => a + cnt(k), 0)}</span><span class="mg-caret">▸</span></button>
+        <div class="mg-items">${tabs.map(([k, l, n]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}" ${k === tab ? 'aria-current="page"' : ""}>${n ? `<span class="mg-lvl">${n}</span>` : ""}<span class="mg-lbl">${l}</span><span class="count">${cnt(k)}</span></button>`).join("")}</div></div>`;
+    }).join("");
+    $("#tabSel").innerHTML = TAB_GROUPS.map(([g, , tabs]) => `<optgroup label="${g}">${tabs.map(([k, l, n]) => `<option value="${k}" ${k === tab ? "selected" : ""}>${n ? n + " · " : ""}${l} (${cnt(k)})</option>`).join("")}</optgroup>`).join("");
+    $("#crumb").innerHTML = `<span class="muted">${gName}</span> <span class="muted">›</span> <b>${label(tab)}</b>`;
+    $("#mgTitle").textContent = E.title;
+    $("#mgSub").textContent = rows.length === cnt(tab) ? `${cnt(tab)} in total` : `Showing ${rows.length} of ${cnt(tab)}`;
     $("#tools").innerHTML = `
       ${E.filter ? `<select id="flt"><option value="">All ${E.filterName || ""}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
@@ -268,7 +283,10 @@
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
         <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
       </tbody></table>`;
-    document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => { tab = b.dataset.t; filter = ""; query = ""; history.replaceState(null, "", "?t=" + tab); draw(); }));
+    const go = (t) => { tab = t; filter = ""; query = ""; history.replaceState(null, "", "?t=" + tab); draw(); };
+    document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => go(b.dataset.t)));
+    $("#tabSel").onchange = (e) => go(e.target.value);
+    document.querySelectorAll(".mg-head").forEach((b) => (b.onclick = () => { const g = b.dataset.g; if (g === gName) return; closed.has(g) ? closed.delete(g) : closed.add(g); saveClosed(); draw(); }));
     if ($("#add")) $("#add").onclick = () => openForm(null);
     $("#q").oninput = (e) => { query = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); $("#q").focus(); $("#q").setSelectionRange(pos, pos); };
     if ($("#flt")) $("#flt").onchange = (e) => { filter = e.target.value; draw(); };
@@ -337,11 +355,16 @@
 
   A.pages.manage = function () {
     $("#app").innerHTML = `
-      <div class="card">
-        <div class="tabs" id="tabs" role="tablist"></div>
-        <div class="toolbar" id="tools" style="margin:14px 0"></div>
-        <p class="small muted" id="note" style="margin:-6px 0 12px"></p>
-        <div class="table-wrap" id="list"></div>
+      <div class="card mg">
+        <nav class="mg-nav" id="tabs" aria-label="What to manage"></nav>
+        <div class="mg-main">
+          <label class="mg-pick"><span class="small muted">What to manage</span><select id="tabSel"></select></label>
+          <div class="small" id="crumb"></div>
+          <div class="mg-titlebar"><h2 id="mgTitle" style="margin:2px 0 0"></h2><span class="small muted" id="mgSub"></span></div>
+          <div class="toolbar" id="tools" style="margin:14px 0"></div>
+          <p class="small muted" id="note" style="margin:-6px 0 12px"></p>
+          <div class="table-wrap" id="list"></div>
+        </div>
       </div>
       <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export to keep a copy, or reset to start over.</span></div>
         <span style="margin-left:auto"></span><button class="btn ghost" id="exp">⬇ Export JSON</button><label class="btn ghost" style="cursor:pointer">⬆ Import JSON<input type="file" id="imp" accept=".json,application/json" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
