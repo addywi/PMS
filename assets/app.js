@@ -1,7 +1,7 @@
 /* PMS mockup – shared helpers and page renderers (no dependencies). */
 (function () {
   /* Edits made on the Manage page are kept in this browser and override data.js. */
-  const STORE = "pms-data-v2"; /* bumped when the data shape changes */
+  const STORE = "pms-data-v3"; /* bumped when the data shape changes */
   const DEFAULTS = JSON.parse(JSON.stringify(window.PMS));
   try { const saved = localStorage.getItem(STORE); if (saved) Object.assign(window.PMS, JSON.parse(saved)); } catch (e) { /* storage unavailable */ }
   const D = window.PMS;
@@ -58,7 +58,7 @@
   const PAGES = [
     ["index.html", "Dashboard"],
     ["strategic-plan.html", "Strategic plan"],
-    ["strategy-map.html", "Strategy map"],
+    ["strategy-map.html", "Strategy maps"],
     ["Scorecards", [["kpis.html", "Corporate"], ["directors.html", "Director"], ["departments.html", "Department / division"], ["units.html", "Unit"], ["individual.html", "Individual"]]],
     ["org-structure.html", "Org chart"],
     ["cascade.html", "Cascade"],
@@ -116,23 +116,58 @@
       </div>`;
   };
 
+  /* ---------- strategy maps (corporate, director, department / division) ---------- */
+  const MAP_LEVELS = { corporate: "Corporate", director: "Director", department: "Department / division" };
+  const mapEnts = (l) => (l === "corporate" ? [{ id: "CORP", name: D.company, head: D.ceo.name, objectives: D.objectives, kpis: D.kpis }] : l === "director" ? D.directorates || [] : D.departments || []);
+  const mapObjScore = (l, ent, o) => (l === "corporate" ? objScore(o) : weighted((ent.kpis || []).filter((k) => k.obj === o.id), achievement));
+  const mapKpis = (l, ent, o) => (l === "corporate" ? kpisOf(o.id) : (ent.kpis || []).filter((k) => k.obj === o.id));
+  function mapParent(l, ent, o) {
+    if (l === "director") { const p = byId(D.objectives, o.parent); return p && { l: "corporate", ent: mapEnts("corporate")[0], o: p }; }
+    if (l === "department") { const r = directorateOf(ent), p = r && byId(r.objectives || [], o.parent); return p && { l: "director", ent: r, o: p }; }
+    return null;
+  }
+  function mapChildren(l, ent, o) {
+    const from = l === "corporate" ? (D.directorates || []).map((x) => ["director", x]) : l === "director" ? D.departments.filter((d) => d.directorate === ent.id).map((x) => ["department", x]) : [];
+    return from.flatMap(([cl, x]) => (x.objectives || []).filter((c) => c.parent === o.id).map((c) => ({ l: cl, ent: x, o: c })));
+  }
+  const mapHref = (l, ent, o) => `strategy-map.html?l=${l}${l === "corporate" ? "" : "&id=" + encodeURIComponent(ent.id)}${o ? "&o=" + encodeURIComponent(o.id) : ""}`;
+  const mapEntName = (l, ent) => (l === "corporate" ? "Corporate" : ent.name);
+  const scHref = (l, ent) => entHref(LV[l], ent);
+
   pages.strategyMap = function () {
     const app = $("#app");
-    app.innerHTML = `<div class="grid grid-side">
-      <div class="card"><div class="vision"><a href="strategic-plan.html" style="color:inherit">Vision: ${esc(D.vision)}</a></div>
+    const l = MAP_LEVELS[qs("l")] ? qs("l") : "corporate", ents = mapEnts(l);
+    const ent = byId(ents, qs("id")) || ents[0];
+    if (!ent) { app.innerHTML = `<div class="card muted">No ${MAP_LEVELS[l].toLowerCase()} strategy maps yet. <a href="manage.html">Add one in Manage</a>.</div>`; return; }
+    const objs = ent.objectives || [], isCorp = l === "corporate";
+    const parentMap = l === "director" ? { l: "corporate", ent: mapEnts("corporate")[0] } : l === "department" && directorateOf(ent) ? { l: "director", ent: directorateOf(ent) } : null;
+    const owner = l === "director" ? ent.director : l === "department" ? ent.head : D.ceo.name;
+    const mapScore = avg(D.perspectives.map((p) => avg(objs.filter((o) => o.p === p.id).map((o) => mapObjScore(l, ent, o)))));
+    app.innerHTML = `
+      <div class="card map-switch">
+        <div class="seg" id="mlevel">${Object.entries(MAP_LEVELS).map(([k, t], i) => `<a href="${mapHref(k, mapEnts(k)[0])}" class="${k === l ? "on" : ""}"><span class="lvl-n">${i + 1}</span>${t}</a>`).join("")}</div>
+        ${isCorp ? "" : `<select id="ment" aria-label="Choose ${MAP_LEVELS[l].toLowerCase()}">${ents.map((x) => `<option value="${esc(x.id)}" ${x.id === ent.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`}
+        <span class="map-score">Map score ${pill(mapScore)}</span>
+        <a class="btn ghost" href="${scHref(l, ent)}">▦ ${MAP_LEVELS[l]} scorecard</a>
+        <a class="btn ghost" href="manage.html?t=${isCorp ? "objectives" : l === "director" ? "dirObjs" : "deptObjs"}${isCorp ? "" : "&f=" + encodeURIComponent(ent.id)}">✎ Edit objectives</a>
+      </div>
+      <div class="grid grid-side">
+      <div class="card">
+        <div class="vision">${isCorp ? `<a href="strategic-plan.html" style="color:inherit">Vision: ${esc(D.vision)}</a>`
+          : `<div class="map-title">${esc(ent.name)} <span class="muted">· ${MAP_LEVELS[l]} strategy map · ${esc(owner)}</span></div>${parentMap ? `<div class="small muted">Contributes to the <a href="${mapHref(parentMap.l, parentMap.ent)}">${esc(mapEntName(parentMap.l, parentMap.ent))} strategy map</a></div>` : ""}`}</div>
         <div class="smap" id="smap"><svg class="links" id="links"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs></svg>
-        ${D.perspectives.map((p) => `<div class="band"><div class="band-label" style="background:${p.color}">${p.name}</div><div class="band-objs">
-          ${D.objectives.filter((o) => o.p === p.id).map((o) => { const s = objScore(o); return `<div class="obj" data-id="${o.id}" tabindex="0"><div class="obj-id">${o.id}</div><div class="obj-name">${esc(o.name)}</div>${pill(s)}</div>`; }).join("")}
-        </div></div>`).join("")}
+        ${D.perspectives.map((p) => { const po = objs.filter((o) => o.p === p.id); return `<div class="band"><div class="band-label" style="background:${p.color}">${p.name}</div><div class="band-objs">
+          ${po.map((o) => { const sc = mapObjScore(l, ent, o), par = mapParent(l, ent, o); return `<div class="obj st-${status(sc)}" data-id="${esc(o.id)}" tabindex="0"><div class="obj-id">${esc(o.id)}${par ? ` <span class="obj-up" title="Contributes to ${esc(par.o.name)}">↑ ${esc(par.o.id)}</span>` : ""}</div><div class="obj-name">${esc(o.name)}</div>${pill(sc)}</div>`; }).join("") || '<span class="muted small band-empty">No objectives in this perspective</span>'}
+        </div></div>`; }).join("")}
         </div>
-        <div class="legend"><span>Arrows show cause and effect: a lower objective drives the one above it.</span><span>Click an objective to see its KPIs and cascade.</span></div>
+        <div class="legend"><span>Arrows show cause and effect: a lower objective drives the one above it.</span>${isCorp ? "" : "<span>↑ shows the objective it contributes to one level up.</span>"}<span>Click an objective for its KPIs and links.</span></div>
       </div>
       <div class="card" id="panel"></div></div>`;
     const drawLinks = () => {
       const svg = $("#links"), box = $("#smap").getBoundingClientRect();
       svg.querySelectorAll("path.l").forEach((p) => p.remove());
       const sel = $(".obj.selected")?.dataset.id;
-      D.objectives.forEach((o) => o.drivers.forEach((from) => {
+      objs.forEach((o) => (o.drivers || []).forEach((from) => {
         const ea = $(`.obj[data-id="${from}"]`), eb = $(`.obj[data-id="${o.id}"]`);
         if (!ea || !eb) return;
         const a = ea.getBoundingClientRect(), b = eb.getBoundingClientRect();
@@ -140,7 +175,7 @@
         const my = (y1 + y2) / 2;
         const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
         p.setAttribute("class", "l");
-        p.setAttribute("d", `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2 + 2}`);
+        p.setAttribute("d", y1 > y2 ? `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2 + 2}` : `M${a.right - box.left},${a.top + a.height / 2 - box.top} L${b.left - box.left - 2},${b.top + b.height / 2 - box.top}`);
         const hot = sel && (sel === o.id || sel === from);
         p.setAttribute("stroke", hot ? "var(--accent)" : "var(--muted)");
         p.setAttribute("stroke-opacity", sel && !hot ? ".2" : ".7");
@@ -152,24 +187,26 @@
     };
     const select = (id) => {
       document.querySelectorAll(".obj").forEach((el) => el.classList.toggle("selected", el.dataset.id === id));
-      const o = byId(D.objectives, id), p = persp(o.p), s = objScore(o);
-      const ks = kpisOf(id);
-      const kids = ks.flatMap((k) => childrenOf(k.id));
-      $("#panel").innerHTML = `<div class="breadcrumb">${p.name}</div><h2><span class="tag">${o.id}</span> ${esc(o.name)}</h2>
-        <p class="muted small">Owner: ${o.owner} · Score ${pill(s)}</p>
-        ${(D.goals || []).filter((g) => g.objectives.includes(o.id)).map((g) => `<p class="small" style="margin:0 0 6px">Delivers plan goal <a href="strategic-plan.html#${g.id}"><span class="tag">${g.id}</span> ${esc(g.name)}</a></p>`).join("")}
-        <h3>Corporate KPIs</h3>
-        ${ks.map((k) => { const a = achievement(k); return `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k.name)} <span class="muted small">${arrow(k)} · w${k.weight}%</span></span>${pill(a)}</div>
-          <div class="muted small">Target ${fmt(k.target, k.unit)} · Actual ${fmt(k.actual, k.unit)} · ${k.freq}</div>${bar(a)}</div>`; }).join("")}
-        <h3 style="margin-top:16px">Cascaded to directors</h3>
-        ${kids.length ? kids.map((x) => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><span><a href="${entHref(x.lv, x.ent)}">${esc(x.ent.name)}</a>: ${esc(x.k.name)}</span>${pill(achievement(x.k))}</div>`).join("") : '<p class="muted small">Not cascaded yet.</p>'}
-        <p class="small" style="margin-top:16px"><a href="cascade.html?o=${o.id}">View full cascade →</a></p>`;
+      const o = byId(objs, id); if (!o) return;
+      const p = persp(o.p), sc = mapObjScore(l, ent, o), ks = mapKpis(l, ent, o), par = mapParent(l, ent, o), kids = mapChildren(l, ent, o);
+      const lvNext = l === "corporate" ? "directors" : "departments / divisions";
+      $("#panel").innerHTML = `<div class="breadcrumb"><span style="color:${p ? p.color : "inherit"}">●</span> ${p ? p.name : ""} · ${MAP_LEVELS[l]} map</div><h2><span class="tag">${esc(o.id)}</span> ${esc(o.name)}</h2>
+        <p class="muted small">Owner: ${esc(o.owner || owner)} · Score ${pill(sc)}</p>
+        ${par ? `<div class="map-link up"><span class="lvl-badge">Contributes to</span><a href="${mapHref(par.l, par.ent, par.o)}"><b>${esc(par.o.id)} ${esc(par.o.name)}</b></a><span class="muted small">${esc(mapEntName(par.l, par.ent))} map</span>${pill(mapObjScore(par.l, par.ent, par.o))}</div>` : ""}
+        ${isCorp ? (D.goals || []).filter((g) => g.objectives.includes(o.id)).map((g) => `<div class="map-link up"><span class="lvl-badge">Plan goal</span><a href="strategic-plan.html#${g.id}"><b>${g.id} ${esc(g.name)}</b></a></div>`).join("") : ""}
+        <h3 style="margin-top:14px">KPIs on the ${MAP_LEVELS[l].toLowerCase()} scorecard</h3>
+        ${ks.map((k) => { const a = achievement(k); return `<a class="map-kpi" href="${scHref(l, ent)}${scHref(l, ent).includes("?") ? "&" : "?"}k=${encodeURIComponent(k.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k.name)} <span class="muted small">${arrow(k)} · w${k.weight}%</span></span>${pill(a)}</div>
+          <div class="muted small">Target ${fmt(k.target, k.unit)} · Actual ${fmt(k.actual, k.unit)}</div>${bar(a)}</a>`; }).join("") || '<p class="muted small">No KPIs measure this objective yet.</p>'}
+        ${l !== "department" ? `<h3 style="margin-top:14px">Supported by ${lvNext}</h3>${kids.length ? kids.map((c) => `<div class="map-link"><span class="lvl-badge">${esc(c.ent.name)}</span><a href="${mapHref(c.l, c.ent, c.o)}">${esc(c.o.id)} ${esc(c.o.name)}</a>${pill(mapObjScore(c.l, c.ent, c.o))}</div>`).join("") : `<p class="muted small">No ${lvNext} objectives linked yet.</p>`}` : ""}
+        <p class="small" style="margin-top:16px">${isCorp ? `<a href="cascade.html?o=${o.id}">View full KPI cascade →</a>` : `<a href="${scHref(l, ent)}">Open ${esc(ent.name)} scorecard →</a>`}</p>`;
+      history.replaceState(null, "", mapHref(l, ent, o));
       drawLinks();
     };
     document.querySelectorAll(".obj").forEach((el) => { el.onclick = () => select(el.dataset.id); el.onkeydown = (e) => e.key === "Enter" && select(el.dataset.id); });
+    if ($("#ment")) $("#ment").onchange = (e) => (location.href = mapHref(l, byId(ents, e.target.value)));
     window.addEventListener("resize", drawLinks);
-    const first = byId(D.objectives, qs("o")) || D.objectives[0];
-    if (first) select(first.id); else $("#panel").innerHTML = '<p class="muted">No objectives yet. <a href="manage.html?t=objectives">Add one</a>.</p>';
+    const first = byId(objs, qs("o")) || objs[0];
+    if (first) select(first.id); else { $("#panel").innerHTML = `<p class="muted">No objectives on this map yet. <a href="manage.html?t=${isCorp ? "objectives" : l === "director" ? "dirObjs" : "deptObjs"}&add=1">Add one</a>.</p>`; drawLinks(); }
   };
 
   /* ---------- levels & cascade ---------- */
@@ -186,7 +223,7 @@
   const findK = (id) => allKpis().find((x) => x.k.id === id);
   const childrenOf = (id) => allKpis().filter((x) => x.k.parent === id);
   function chain(k) { const out = []; let cur = k, n = 0; while (cur && cur.parent && n++ < 12) { const f = findK(cur.parent); if (!f) break; out.push(f); cur = f.k; } return out; }
-  function objOf(k) { if (k.obj) return byId(D.objectives, k.obj); const top = chain(k).pop(); return top && top.k.obj ? byId(D.objectives, top.k.obj) : null; }
+  function objOf(k) { if (k.obj) { const o = byId(D.objectives, k.obj); if (o) return o; } const top = chain(k).pop(); return top && top.k.obj ? byId(D.objectives, top.k.obj) : null; }
   const perspOf = (k) => { const o = objOf(k); return o ? persp(o.p) : null; };
   const entScore = (ent) => weighted(ent.kpis || [], achievement);
   const directorateOf = (dept) => byId(D.directorates || [], dept && dept.directorate);
@@ -246,7 +283,7 @@
     return `<div class="cs-bullet" title="${n1(a)}% of target"><span class="fill s-${status(a)}" style="width:${(a / CAP) * 100}%"></span><span class="mark" style="left:${(100 / CAP) * 100}%"></span></div>`;
   }
   function supports(k) {
-    if (k.obj) { const o = byId(D.objectives, k.obj); return o ? `${o.id} ${o.name}` : ""; }
+    const co = k.obj && byId(D.objectives, k.obj); if (co) return `${co.id} ${co.name}`;
     const p = findK(k.parent); return p ? `↳ ${p.lv.short}: ${p.k.name}` : "Not linked";
   }
   function kpiCard(k) {
@@ -273,6 +310,7 @@
         <div><span class="stat-label">${gap > 0 ? "Gap to target" : "Ahead of target"}</span><b>${fmt(Math.round(Math.abs(gap) * 10) / 10, k.unit)}</b></div>
       </div>
       <div class="cs-drawer-chart">${spark(k, 560, 200, true)}</div>
+      ${(() => { const lo = !byId(D.objectives, k.obj || "") && (ent.objectives || []).find((x) => x.id === k.obj); return lo ? `<div class="map-link up" style="margin-bottom:10px"><span class="lvl-badge">Measures</span><a href="${mapHref(lv.key, ent, lo)}"><b>${esc(lo.id)} ${esc(lo.name)}</b></a><span class="muted small">${esc(ent.name)} strategy map</span></div>` : ""; })()}
       <p class="muted small">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"}${k.freq ? " · Measured " + k.freq.toLowerCase() : ""} · Weight ${k.weight}% of this scorecard</p>
       ${up.length ? `<h3>Line of sight (contributes to)</h3><div class="cs-people">${up.map(row).join("")}${o ? `<a class="cs-person" href="strategy-map.html?o=${o.id}"><span class="lvl-badge">Objective</span><span><b>${o.id} ${esc(o.name)}</b><br><span class="muted small">${p ? p.name : ""} · owner ${esc(o.owner)}</span></span>${pill(objScore(o))}</a>` : ""}</div>` : ""}
       ${next ? `<h3 style="margin-top:14px">Cascaded to</h3>${kids.length ? `<div class="cs-people">${kids.map(row).join("")}</div>` : `<p class="muted small">Not cascaded to the ${next.name.toLowerCase()} level yet.</p>`}` : ""}
@@ -322,6 +360,7 @@
         <input id="fq" type="search" placeholder="Search KPIs…">
         <select id="fsort" aria-label="Sort"><option value="perspective">Group by perspective</option><option value="worst">Lowest achievement first</option><option value="best">Highest achievement first</option><option value="trend">Biggest decline first</option></select>
         <div class="seg" id="fview"><button data-v="cards">▦ Cards</button><button data-v="table">☰ Table</button></div>
+        ${MAP_LEVELS[lvKey] ? `<a class="btn ghost" href="${mapHref(lvKey, isCorp ? mapEnts("corporate")[0] : ent)}">◈ Strategy map</a>` : ""}
         <a class="btn" href="manage.html?t=${lv.manage}${isCorp ? "" : "&f=" + encodeURIComponent(ent.id)}&add=1">+ Add KPI</a>
       </div>
       <div id="cs-list"></div>
@@ -501,7 +540,7 @@
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
+  window.PMSApp = { mapEnts, LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {
     shell();

@@ -335,3 +335,21 @@ tr.clickable { cursor: pointer; }
 .tabs { flex-wrap: wrap; gap: 4px 18px; overflow: visible; }
 .tab-group { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
 .tab-group-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 4px; }
+
+/* Multi-level strategy maps */
+.map-switch { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 16px; }
+.map-switch .seg a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.map-switch .seg a:hover { text-decoration: none; color: var(--text); }
+.map-switch .seg a.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.map-switch .seg a.on .lvl-n { background: var(--accent); color: #fff; }
+.map-score { margin-left: auto; font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.map-title { font-size: 16px; }
+.obj { border-left-width: 2px; }
+.obj.st-green { box-shadow: inset 0 -3px 0 var(--green), var(--shadow); } .obj.st-amber { box-shadow: inset 0 -3px 0 var(--amber), var(--shadow); } .obj.st-red { box-shadow: inset 0 -3px 0 var(--red), var(--shadow); }
+.obj-up { font-size: 10px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 4px; margin-left: 2px; }
+.band-empty { align-self: center; }
+.map-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+.map-link .pill { margin-left: auto; }
+.map-link.up { background: var(--surface-2); }
+.map-kpi { display: block; color: var(--text); padding: 8px 10px; margin: 0 -10px 4px; border-radius: 8px; }
+.map-kpi:hover { background: var(--surface-2); text-decoration: none; }

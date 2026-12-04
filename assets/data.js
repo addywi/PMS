@@ -77,58 +77,102 @@ window.PMS = {
     { id: "K-L2b", obj: "L2", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 50, freq: "Quarterly", history: [6.8, 6.2, 5.6, 5.4] },
     { id: "K-L3a", obj: "L3", name: "Processes automated", unit: "#", target: 12, actual: 9, polarity: "up", weight: 100, freq: "Quarterly", history: [3, 5, 6, 10] }
   ],
-  /* Level 2 · Directorates, led by a director. Each KPI's parent is a corporate KPI. */
+  /* Level 2 · Directorates, led by a director. Each has its own strategy map (objectives, each with a parent corporate objective).
+     Each KPI's parent is a corporate KPI; obj is the directorate objective it measures. */
   directorates: [
-    { id: "DCOM", name: "Commercial", director: "Hannah Ward", title: "Commercial Director", kpis: [
-      { id: "DK-COM1", parent: "K-F1a", name: "Commercial revenue", unit: "$M", target: 110, actual: 104, polarity: "up", weight: 25, history: [96, 96.1, 98.8, 101.1] },
-      { id: "DK-COM2", parent: "K-C1a", name: "New customers acquired", unit: "#", target: 240, actual: 251, polarity: "up", weight: 20, history: [218, 227, 239, 242] },
-      { id: "DK-COM3", parent: "K-C2a", name: "Net Promoter Score", unit: "pts", target: 45, actual: 41, polarity: "up", weight: 15, history: [35.4, 36.6, 37.8, 39.1] },
-      { id: "DK-COM4", parent: "K-I3a", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 15, history: [61.3, 64.1, 65.8, 69.8] },
-      { id: "DK-COM5", parent: "K-C2b", name: "Customer churn", unit: "%", target: 8, actual: 9.6, polarity: "down", weight: 15, history: [10.6, 10.4, 10.1, 9.9] },
-      { id: "DK-COM6", parent: "K-L1a", name: "Training hours per FTE", unit: "h", target: 30, actual: 31, polarity: "up", weight: 5, history: [28.8, 29.9, 30.1, 30.1] },
-      { id: "DK-COM7", parent: "K-L1b", name: "Certified staff in critical roles", unit: "%", target: 70, actual: 68, polarity: "up", weight: 5, history: [59, 61.6, 63.1, 65.5] }
+    { id: "DCOM", name: "Commercial", director: "Hannah Ward", title: "Commercial Director",
+      objectives: [
+        { id: "COM-F1", p: "FIN", name: "Grow commercial revenue", owner: "Hannah Ward", parent: "F1", drivers: ["COM-C1", "COM-C2"] },
+        { id: "COM-C1", p: "CUS", name: "Win new accounts", owner: "Hannah Ward", parent: "C1", drivers: ["COM-L1"] },
+        { id: "COM-C2", p: "CUS", name: "Keep customers loyal", owner: "Hannah Ward", parent: "C2", drivers: ["COM-I3"] },
+        { id: "COM-I3", p: "INT", name: "Resolve service issues first time", owner: "Hannah Ward", parent: "I3", drivers: ["COM-L1"] },
+        { id: "COM-L1", p: "LRN", name: "Build commercial and service skills", owner: "Hannah Ward", parent: "L1", drivers: [] }
+      ], kpis: [
+      { id: "DK-COM1", parent: "K-F1a", obj: "COM-F1", name: "Commercial revenue", unit: "$M", target: 110, actual: 104, polarity: "up", weight: 25, history: [96, 96.1, 98.8, 101.1] },
+      { id: "DK-COM2", parent: "K-C1a", obj: "COM-C1", name: "New customers acquired", unit: "#", target: 240, actual: 251, polarity: "up", weight: 20, history: [218, 227, 239, 242] },
+      { id: "DK-COM3", parent: "K-C2a", obj: "COM-C2", name: "Net Promoter Score", unit: "pts", target: 45, actual: 41, polarity: "up", weight: 15, history: [35.4, 36.6, 37.8, 39.1] },
+      { id: "DK-COM4", parent: "K-I3a", obj: "COM-I3", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 15, history: [61.3, 64.1, 65.8, 69.8] },
+      { id: "DK-COM5", parent: "K-C2b", obj: "COM-C2", name: "Customer churn", unit: "%", target: 8, actual: 9.6, polarity: "down", weight: 15, history: [10.6, 10.4, 10.1, 9.9] },
+      { id: "DK-COM6", parent: "K-L1a", obj: "COM-L1", name: "Training hours per FTE", unit: "h", target: 30, actual: 31, polarity: "up", weight: 5, history: [28.8, 29.9, 30.1, 30.1] },
+      { id: "DK-COM7", parent: "K-L1b", obj: "COM-L1", name: "Certified staff in critical roles", unit: "%", target: 70, actual: 68, polarity: "up", weight: 5, history: [59, 61.6, 63.1, 65.5] }
     ] },
-    { id: "DOPS", name: "Operations", director: "Rafael Costa", title: "Operations Director", kpis: [
-      { id: "DK-OPS1", parent: "K-I1a", name: "On-time delivery", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 40, history: [84.4, 86.8, 91.7, 94.8] },
-      { id: "DK-OPS2", parent: "K-I2a", name: "Cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 40, history: [49.4, 48, 47.4, 46.2] },
-      { id: "DK-OPS3", parent: "K-L3a", name: "Operations processes automated", unit: "#", target: 6, actual: 5, polarity: "up", weight: 20, history: [4.5, 4.6, 4.8, 4.9] }
+    { id: "DOPS", name: "Operations", director: "Rafael Costa", title: "Operations Director",
+      objectives: [
+        { id: "OPS-I1", p: "INT", name: "Deliver every order on time", owner: "Rafael Costa", parent: "I1", drivers: ["OPS-L3"] },
+        { id: "OPS-I2", p: "INT", name: "Lower fulfilment cost", owner: "Rafael Costa", parent: "I2", drivers: ["OPS-L3"] },
+        { id: "OPS-L3", p: "LRN", name: "Automate operations", owner: "Rafael Costa", parent: "L3", drivers: [] }
+      ], kpis: [
+      { id: "DK-OPS1", parent: "K-I1a", obj: "OPS-I1", name: "On-time delivery", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 40, history: [84.4, 86.8, 91.7, 94.8] },
+      { id: "DK-OPS2", parent: "K-I2a", obj: "OPS-I2", name: "Cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 40, history: [49.4, 48, 47.4, 46.2] },
+      { id: "DK-OPS3", parent: "K-L3a", obj: "OPS-L3", name: "Operations processes automated", unit: "#", target: 6, actual: 5, polarity: "up", weight: 20, history: [4.5, 4.6, 4.8, 4.9] }
     ] },
-    { id: "DCS", name: "Corporate Services", director: "Grace Mensah", title: "Corporate Services Director", kpis: [
-      { id: "DK-CS1", parent: "K-F2a", name: "EBITDA margin", unit: "%", target: 18, actual: 16.9, polarity: "up", weight: 25, history: [14.9, 15.3, 15.7, 16.1] },
-      { id: "DK-CS2", parent: "K-F2b", name: "Operating cost / revenue", unit: "%", target: 62, actual: 64, polarity: "down", weight: 20, history: [70.6, 68.7, 66.6, 66.2] },
-      { id: "DK-CS3", parent: "K-L2a", name: "Employee engagement", unit: "%", target: 75, actual: 72, polarity: "up", weight: 15, history: [64.3, 67.9, 68.3, 70.8] },
-      { id: "DK-CS4", parent: "K-L2b", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 15, history: [5.7, 5.6, 5.3, 5.1] },
-      { id: "DK-CS5", parent: "K-L1a", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 10, history: [23.5, 24.9, 25.4, 26.2] },
-      { id: "DK-CS6", parent: "K-L3a", name: "Support processes automated", unit: "#", target: 6, actual: 4, polarity: "up", weight: 15, history: [3.6, 3.7, 3.7, 3.8] }
+    { id: "DCS", name: "Corporate Services", director: "Grace Mensah", title: "Corporate Services Director",
+      objectives: [
+        { id: "CS-F2", p: "FIN", name: "Protect margin and control cost", owner: "Grace Mensah", parent: "F2", drivers: ["CS-L3"] },
+        { id: "CS-L2", p: "LRN", name: "Engage and retain our people", owner: "Grace Mensah", parent: "L2", drivers: ["CS-L1"] },
+        { id: "CS-L1", p: "LRN", name: "Grow skills across the company", owner: "Grace Mensah", parent: "L1", drivers: [] },
+        { id: "CS-L3", p: "LRN", name: "Automate support processes", owner: "Grace Mensah", parent: "L3", drivers: [] }
+      ], kpis: [
+      { id: "DK-CS1", parent: "K-F2a", obj: "CS-F2", name: "EBITDA margin", unit: "%", target: 18, actual: 16.9, polarity: "up", weight: 25, history: [14.9, 15.3, 15.7, 16.1] },
+      { id: "DK-CS2", parent: "K-F2b", obj: "CS-F2", name: "Operating cost / revenue", unit: "%", target: 62, actual: 64, polarity: "down", weight: 20, history: [70.6, 68.7, 66.6, 66.2] },
+      { id: "DK-CS3", parent: "K-L2a", obj: "CS-L2", name: "Employee engagement", unit: "%", target: 75, actual: 72, polarity: "up", weight: 15, history: [64.3, 67.9, 68.3, 70.8] },
+      { id: "DK-CS4", parent: "K-L2b", obj: "CS-L2", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 15, history: [5.7, 5.6, 5.3, 5.1] },
+      { id: "DK-CS5", parent: "K-L1a", obj: "CS-L1", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 10, history: [23.5, 24.9, 25.4, 26.2] },
+      { id: "DK-CS6", parent: "K-L3a", obj: "CS-L3", name: "Support processes automated", unit: "#", target: 6, actual: 4, polarity: "up", weight: 15, history: [3.6, 3.7, 3.7, 3.8] }
     ] }
   ],
-  /* Level 3 · Departments / divisions within a directorate. Each KPI's parent is a directorate KPI. */
+  /* Level 3 · Departments / divisions within a directorate, each with its own strategy map (objective parent = directorate objective).
+     Each KPI's parent is a directorate KPI; obj is the department objective it measures. */
   departments: [
-    { id: "SAL", name: "Sales & Marketing", head: "Maya Chen", directorate: "DCOM", kpis: [
-      { id: "D-SAL1", parent: "DK-COM1", name: "Regional sales", unit: "$M", target: 85, actual: 81, polarity: "up", weight: 40, history: [67.9, 70.7, 74.3, 76.7] },
-      { id: "D-SAL2", parent: "DK-COM2", name: "New accounts won", unit: "#", target: 240, actual: 251, polarity: "up", weight: 30, history: [235, 237, 242, 243] },
-      { id: "D-SAL3", parent: "DK-COM3", name: "Account NPS", unit: "pts", target: 45, actual: 43, polarity: "up", weight: 20, history: [39.3, 40.4, 40.5, 41.5] },
-      { id: "D-SAL4", parent: "DK-COM6", name: "Sales training hours / rep", unit: "h", target: 30, actual: 32, polarity: "up", weight: 10, history: [29.5, 30, 31, 31.3] }
+    { id: "SAL", name: "Sales & Marketing", head: "Maya Chen", directorate: "DCOM",
+      objectives: [
+        { id: "SAL-F1", p: "FIN", name: "Hit regional sales targets", owner: "Maya Chen", parent: "COM-F1", drivers: ["SAL-C1", "SAL-C2"] },
+        { id: "SAL-C1", p: "CUS", name: "Open new accounts", owner: "Maya Chen", parent: "COM-C1", drivers: [] },
+        { id: "SAL-C2", p: "CUS", name: "Delight key accounts", owner: "Maya Chen", parent: "COM-C2", drivers: ["SAL-L1"] },
+        { id: "SAL-L1", p: "LRN", name: "Build a skilled sales team", owner: "Maya Chen", parent: "COM-L1", drivers: [] }
+      ], kpis: [
+      { id: "D-SAL1", parent: "DK-COM1", obj: "SAL-F1", name: "Regional sales", unit: "$M", target: 85, actual: 81, polarity: "up", weight: 40, history: [67.9, 70.7, 74.3, 76.7] },
+      { id: "D-SAL2", parent: "DK-COM2", obj: "SAL-C1", name: "New accounts won", unit: "#", target: 240, actual: 251, polarity: "up", weight: 30, history: [235, 237, 242, 243] },
+      { id: "D-SAL3", parent: "DK-COM3", obj: "SAL-C2", name: "Account NPS", unit: "pts", target: 45, actual: 43, polarity: "up", weight: 20, history: [39.3, 40.4, 40.5, 41.5] },
+      { id: "D-SAL4", parent: "DK-COM6", obj: "SAL-L1", name: "Sales training hours / rep", unit: "h", target: 30, actual: 32, polarity: "up", weight: 10, history: [29.5, 30, 31, 31.3] }
     ] },
-    { id: "OPS", name: "Operations", head: "Daniel Okafor", directorate: "DOPS", kpis: [
-      { id: "D-OPS1", parent: "DK-OPS1", name: "On-time shipment", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 40, history: [85.7, 89.4, 92.8, 93] },
-      { id: "D-OPS2", parent: "DK-OPS2", name: "Fulfilment cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 35, history: [52.7, 50.1, 48.4, 46.4] },
-      { id: "D-OPS3", parent: "DK-OPS3", name: "Warehouse processes automated", unit: "#", target: 5, actual: 4, polarity: "up", weight: 25, history: [3.5, 3.7, 3.8, 3.9] }
+    { id: "OPS", name: "Operations", head: "Daniel Okafor", directorate: "DOPS",
+      objectives: [
+        { id: "OPS-I1", p: "INT", name: "Ship on time", owner: "Daniel Okafor", parent: "OPS-I1", drivers: ["OPS-L3"] },
+        { id: "OPS-I2", p: "INT", name: "Cut fulfilment cost", owner: "Daniel Okafor", parent: "OPS-I2", drivers: ["OPS-L3"] },
+        { id: "OPS-L3", p: "LRN", name: "Digitise the warehouse", owner: "Daniel Okafor", parent: "OPS-L3", drivers: [] }
+      ], kpis: [
+      { id: "D-OPS1", parent: "DK-OPS1", obj: "OPS-I1", name: "On-time shipment", unit: "%", target: 95, actual: 96.2, polarity: "up", weight: 40, history: [85.7, 89.4, 92.8, 93] },
+      { id: "D-OPS2", parent: "DK-OPS2", obj: "OPS-I2", name: "Fulfilment cost per order", unit: "$", target: 42, actual: 44.5, polarity: "down", weight: 35, history: [52.7, 50.1, 48.4, 46.4] },
+      { id: "D-OPS3", parent: "DK-OPS3", obj: "OPS-L3", name: "Warehouse processes automated", unit: "#", target: 5, actual: 4, polarity: "up", weight: 25, history: [3.5, 3.7, 3.8, 3.9] }
     ] },
-    { id: "SVC", name: "Customer Service", head: "Priya Nair", directorate: "DCOM", kpis: [
-      { id: "D-SVC1", parent: "DK-COM4", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 45, history: [61.5, 64, 66.1, 68.2] },
-      { id: "D-SVC2", parent: "DK-COM5", name: "Churn from service issues", unit: "%", target: 3, actual: 3.8, polarity: "down", weight: 30, history: [4.2, 4.1, 4, 3.8] },
-      { id: "D-SVC3", parent: "DK-COM7", name: "Certified agents", unit: "%", target: 70, actual: 66, polarity: "up", weight: 25, history: [58.6, 59.5, 62.5, 64.9] }
+    { id: "SVC", name: "Customer Service", head: "Priya Nair", directorate: "DCOM",
+      objectives: [
+        { id: "SVC-I3", p: "INT", name: "Fix it on first contact", owner: "Priya Nair", parent: "COM-I3", drivers: ["SVC-L1"] },
+        { id: "SVC-C2", p: "CUS", name: "Stop service-driven churn", owner: "Priya Nair", parent: "COM-C2", drivers: ["SVC-I3"] },
+        { id: "SVC-L1", p: "LRN", name: "Certify every agent", owner: "Priya Nair", parent: "COM-L1", drivers: [] }
+      ], kpis: [
+      { id: "D-SVC1", parent: "DK-COM4", obj: "SVC-I3", name: "First-contact resolution", unit: "%", target: 80, actual: 71, polarity: "up", weight: 45, history: [61.5, 64, 66.1, 68.2] },
+      { id: "D-SVC2", parent: "DK-COM5", obj: "SVC-C2", name: "Churn from service issues", unit: "%", target: 3, actual: 3.8, polarity: "down", weight: 30, history: [4.2, 4.1, 4, 3.8] },
+      { id: "D-SVC3", parent: "DK-COM7", obj: "SVC-L1", name: "Certified agents", unit: "%", target: 70, actual: 66, polarity: "up", weight: 25, history: [58.6, 59.5, 62.5, 64.9] }
     ] },
-    { id: "FNC", name: "Finance", head: "Tom Becker", directorate: "DCS", kpis: [
-      { id: "D-FNC1", parent: "DK-CS1", name: "Budget variance", unit: "%", target: 2, actual: 1.6, polarity: "down", weight: 50, history: [1.8, 1.7, 1.7, 1.6] },
-      { id: "D-FNC2", parent: "DK-CS2", name: "Overhead cost / revenue", unit: "%", target: 11, actual: 11.4, polarity: "down", weight: 30, history: [12.7, 12.6, 12, 11.8] },
-      { id: "D-FNC3", parent: "DK-CS6", name: "Finance processes automated", unit: "#", target: 4, actual: 3, polarity: "up", weight: 20, history: [2.7, 2.7, 2.8, 2.9] }
+    { id: "FNC", name: "Finance", head: "Tom Becker", directorate: "DCS",
+      objectives: [
+        { id: "FNC-F2", p: "FIN", name: "Keep a tight grip on budgets and overheads", owner: "Tom Becker", parent: "CS-F2", drivers: ["FNC-L3"] },
+        { id: "FNC-L3", p: "LRN", name: "Automate finance reporting", owner: "Tom Becker", parent: "CS-L3", drivers: [] }
+      ], kpis: [
+      { id: "D-FNC1", parent: "DK-CS1", obj: "FNC-F2", name: "Budget variance", unit: "%", target: 2, actual: 1.6, polarity: "down", weight: 50, history: [1.8, 1.7, 1.7, 1.6] },
+      { id: "D-FNC2", parent: "DK-CS2", obj: "FNC-F2", name: "Overhead cost / revenue", unit: "%", target: 11, actual: 11.4, polarity: "down", weight: 30, history: [12.7, 12.6, 12, 11.8] },
+      { id: "D-FNC3", parent: "DK-CS6", obj: "FNC-L3", name: "Finance processes automated", unit: "#", target: 4, actual: 3, polarity: "up", weight: 20, history: [2.7, 2.7, 2.8, 2.9] }
     ] },
-    { id: "HRD", name: "People & Culture", head: "Sara Lindqvist", directorate: "DCS", kpis: [
-      { id: "D-HRD1", parent: "DK-CS3", name: "Engagement score", unit: "%", target: 75, actual: 72, polarity: "up", weight: 40, history: [61, 63.7, 66, 70.1] },
-      { id: "D-HRD2", parent: "DK-CS4", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 35, history: [5.6, 5.5, 5.4, 5.2] },
-      { id: "D-HRD3", parent: "DK-CS5", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 25, history: [24.5, 24.7, 25.5, 25.9] }
+    { id: "HRD", name: "People & Culture", head: "Sara Lindqvist", directorate: "DCS",
+      objectives: [
+        { id: "HRD-L2", p: "LRN", name: "Build an engaged, stable workforce", owner: "Sara Lindqvist", parent: "CS-L2", drivers: ["HRD-L1"] },
+        { id: "HRD-L1", p: "LRN", name: "Deliver the training people need", owner: "Sara Lindqvist", parent: "CS-L1", drivers: [] }
+      ], kpis: [
+      { id: "D-HRD1", parent: "DK-CS3", obj: "HRD-L2", name: "Engagement score", unit: "%", target: 75, actual: 72, polarity: "up", weight: 40, history: [61, 63.7, 66, 70.1] },
+      { id: "D-HRD2", parent: "DK-CS4", obj: "HRD-L2", name: "Regretted attrition", unit: "%", target: 6, actual: 5.1, polarity: "down", weight: 35, history: [5.6, 5.5, 5.4, 5.2] },
+      { id: "D-HRD3", parent: "DK-CS5", obj: "HRD-L1", name: "Training hours per FTE", unit: "h", target: 30, actual: 27, polarity: "up", weight: 25, history: [24.5, 24.7, 25.5, 25.9] }
     ] }
   ],
   /* Level 4 · Units within a department. Each KPI's parent is a department KPI. */
@@ -168,7 +212,7 @@ window.PMS = {
       { id: "UK-LD3", parent: "D-HRD2", name: "New-hire 6-month retention", unit: "%", target: 92, actual: 90, polarity: "up", weight: 25, history: [82.7, 82.8, 85, 86] }
     ] }
   ],
-  /* Level 5 · Individuals. unit is optional (department heads have none). Each KPI's parent is a unit or department KPI. */
+  /* Level 5 · Individuals. orgUnit is optional (department heads have none). Each KPI's parent is a unit or department KPI. */
   employees: [
     { id: "E101", name: "Maya Chen", title: "Head of Sales & Marketing", dept: "SAL", manager: "Elena Rossi", competencies: [["Strategic thinking", 4], ["Leading people", 4], ["Customer focus", 5], ["Collaboration", 3]], orgUnit: "", kpis: [
       { id: "I-E101-1", parent: "D-SAL1", name: "Regional sales", unit: "$M", target: 85, actual: 81, polarity: "up", weight: 40, history: [68.1, 72.1, 75.1, 79.3] },

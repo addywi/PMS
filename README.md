@@ -10,7 +10,7 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 |---|---|---|
 | Overview | `index.html` | Organisation and perspective scores, objective status, ranking of every director, department and unit scorecard, KPIs needing attention |
 | Strategy | `strategic-plan.html` | Vision, mission, values, strategic themes and goals (scored from linked objectives), initiative roadmap |
-| Strategy | `strategy-map.html` | Objectives in the four Balanced Scorecard perspectives with cause-and-effect arrows; click one for its KPIs and the directors they cascade to |
+| Strategy | `strategy-map.html?l=director&id=DCOM` | **Strategy maps at three levels**: corporate, director (one per directorate) and department / division. Each shows objectives in the four perspectives with cause-and-effect arrows, coloured by score; ↑ tags show the objective each one contributes to one level up. Click an objective for its KPIs on that level's scorecard, the parent objective and the objectives that support it below. Switch level and entity at the top |
 | Scorecard 1 | `kpis.html` | **Corporate scorecard** |
 | Scorecard 2 | `directors.html?d=DCOM` | **Director scorecard** (one per directorate) |
 | Scorecard 3 | `departments.html?d=SAL` | **Department / division scorecard** |
@@ -25,10 +25,11 @@ All five scorecards share one design (`scorecardPage` in `assets/app.js`): score
 ## The cascade
 
 ```
+Corporate objective → Director objective → Department objective   (strategy maps, via objective.parent)
 Strategic plan goal → Objective → Corporate KPI → Director KPI → Department KPI → Unit KPI → Individual KPI
 ```
 
-Every KPI below corporate has a `parent` pointing to a KPI one level up (individuals in no unit, like department heads, can point straight at a department KPI). A KPI's perspective comes from the objective at the top of its chain.
+Director and department KPIs also have `obj`, the objective they measure on their own strategy map. Every KPI below corporate has a `parent` pointing to a KPI one level up (individuals in no unit, like department heads, can point straight at a department KPI). A KPI's perspective comes from the objective at the top of its chain.
 
 ## Scoring rules used in the mockup
 

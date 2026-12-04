@@ -16,8 +16,35 @@
     { k: "weight", label: "Weight (%)", type: "number" },
     { k: "history", label: "Previous quarters' actuals, oldest first (for trends and charts)", type: "list", full: 1 }
   ];
+  /* Strategy-map objectives for directorates and departments. */
+  const allObjs = (lvKey) => A.LV[lvKey].list().flatMap((o) => (o.objectives || []).map((x) => ({ ...x, _o: o })));
+  function nestedObjectives(lvKey, { title, one, ownerLabel, ownerPlural, parentLabel, parents, map }) {
+    const owners = () => A.LV[lvKey].list(), rows = () => allObjs(lvKey);
+    const where = (r) => { const o = byId(owners(), r._o.id); o.objectives = o.objectives || []; return o.objectives; };
+    return {
+      title, one, filterName: ownerPlural, filter: () => owners().map((o) => [o.id, o.name]), filterKey: (r) => r._o.id,
+      rows,
+      cols: [["ID", tag], [ownerLabel, (r) => `<a href="strategy-map.html?l=${map}&id=${encodeURIComponent(r._o.id)}">${esc(r._o.name)}</a>`], ["Objective", (r) => esc(r.name)], ["Perspective", (r) => A.persp(r.p)?.name || "–"],
+        ["Contributes to", (r) => { const p = parents().find((x) => x.id === r.parent); return p ? `<span class="tag">${esc(p.id)}</span> ${esc(p.name)}` : '<span class="muted">not linked</span>'; }], ["Driven by", (r) => (r.drivers || []).join(", ") || "–"]],
+      fields: [
+        { k: "_owner", label: ownerLabel, type: "select", options: () => owners().map((o) => [o.id, o.name]) },
+        { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Objective", req: 1 },
+        { k: "p", label: "Perspective", type: "select", options: () => D.perspectives.map((p) => [p.id, p.name]) },
+        { k: "owner", label: "Owner", req: 1 },
+        { k: "parent", label: parentLabel, type: "select", options: () => parents().map((x) => [x.id, `${x.id} · ${x._o ? x._o.name + ": " : ""}${x.name}`]) },
+        { k: "drivers", label: "Driven by (cause → effect, same map)", type: "multi", options: (r) => rows().filter((o) => o._o.id === r._owner && o.id !== r.id).map((o) => [o.id, o.id + " " + o.name]) }
+      ],
+      blank: (f) => { const o = byId(owners(), f) || owners()[0]; return { _owner: o?.id, id: nextId((o?.id || "X") + "-O", rows()), name: "", p: D.perspectives[0].id, owner: o ? o.director || o.head : "", parent: parents()[0]?.id, drivers: [] }; },
+      key: (r) => r.id,
+      toForm: (r) => ({ ...r, _owner: r._o.id }),
+      add: (v) => { const { _owner, ...o } = v; const t = byId(owners(), _owner); (t.objectives = t.objectives || []).push(o); },
+      update: (r, v) => { const { _owner, ...o } = v, src = where(r), i = src.findIndex((x) => x.id === r.id); if (_owner === r._o.id) src[i] = o; else { src.splice(i, 1); const t = byId(owners(), _owner); (t.objectives = t.objectives || []).push({ ...o, drivers: [] }); } },
+      deps: (r) => [...(r._o.kpis || []).filter((k) => k.obj === r.id).map((k) => `KPI “${k.name}”`), ...(lvKey === "director" ? allObjs("department").filter((o) => o.parent === r.id).map((o) => `${o._o.name} objective “${o.name}”`) : [])],
+      remove: (r) => { const src = where(r); src.splice(src.findIndex((x) => x.id === r.id), 1); src.forEach((o) => (o.drivers = (o.drivers || []).filter((x) => x !== r.id))); }
+    };
+  }
   /* One factory for the KPI tabs of every level below corporate. */
-  function nestedKpis(lvKey, { title, one, ownerLabel, ownerPlural, prefix, parentLevels, parentLabel }) {
+  function nestedKpis(lvKey, { title, one, ownerLabel, ownerPlural, prefix, parentLevels, parentLabel, withObj }) {
     const lv = A.LV[lvKey], owners = () => lv.list(), rows = () => allK(lvKey);
     const parents = () => parentLevels.flatMap((p) => allK(p));
     const where = (r) => byId(owners(), r._o.id).kpis;
@@ -30,9 +57,12 @@
       fields: [
         { k: "_owner", label: ownerLabel, type: "select", options: () => owners().map((o) => [o.id, o.name]) },
         { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
-        { k: "parent", label: parentLabel, type: "select", options: () => parents().map((x) => [x.id, `${x.id} · ${x._o.name === D.company ? "Corporate" : x._o.name}: ${x.name}`]) }, ...measure
+        { k: "parent", label: parentLabel, type: "select", options: () => parents().map((x) => [x.id, `${x.id} · ${x._o.name === D.company ? "Corporate" : x._o.name}: ${x.name}`]) },
+        ...(withObj ? [{ k: "obj", label: "Measures objective (own strategy map)", type: "select", options: () => [["", "None"], ...allObjs(lvKey).map((o) => [o.id, `${o.id} · ${o._o.name}: ${o.name}`, o._o.id])] }] : []),
+        ...measure
       ],
-      blank: (f) => ({ _owner: f || owners()[0]?.id, id: nextId(prefix, rows()), name: "", parent: parents()[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 25, history: [] }),
+      validate: (v) => { if (!withObj || !v.obj) return ""; const o = allObjs(lvKey).find((x) => x.id === v.obj); return o && o._o.id !== v._owner ? `Objective ${v.obj} is on another ${ownerLabel.toLowerCase()}'s map.` : ""; },
+      blank: (f) => ({ _owner: f || owners()[0]?.id, id: nextId(prefix, rows()), name: "", parent: parents()[0]?.id, obj: withObj ? ((byId(owners(), f || owners()[0]?.id) || {}).objectives || [])[0]?.id || "" : undefined, unit: "%", polarity: "up", target: 100, actual: 0, weight: 25, history: [] }),
       key: (r) => r.id,
       toForm: (r) => ({ ...r, _owner: r._o.id }),
       add: (v) => { const { _owner, ...k } = v; byId(owners(), _owner).kpis.push(k); },
@@ -47,7 +77,7 @@
   /* Each entity: how to list rows, which fields the form has, and how to save / delete / check dependents. */
   const ENT = {
     objectives: {
-      title: "Strategic objectives", one: "objective",
+      title: "Corporate objectives", one: "corporate objective",
       rows: () => D.objectives,
       cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Objective", (r) => esc(r.name)], ["Perspective", (r) => A.persp(r.p)?.name || "–"], ["Owner", (r) => esc(r.owner)], ["Driven by", (r) => r.drivers.join(", ") || "–"]],
       fields: [
@@ -60,7 +90,7 @@
       key: (r) => r.id,
       add: (v) => D.objectives.push(v),
       update: (r, v) => Object.assign(byId(D.objectives, r.id), v),
-      deps: (r) => D.kpis.filter((k) => k.obj === r.id).map((k) => "corporate KPI " + k.name),
+      deps: (r) => [...D.kpis.filter((k) => k.obj === r.id).map((k) => "corporate KPI " + k.name), ...D.directorates.flatMap((x) => (x.objectives || []).filter((o) => o.parent === r.id).map((o) => `${x.name} objective “${o.name}”`))],
       remove: (r) => { D.objectives.splice(D.objectives.indexOf(byId(D.objectives, r.id)), 1); D.objectives.forEach((o) => (o.drivers = o.drivers.filter((x) => x !== r.id))); D.goals.forEach((g) => (g.objectives = g.objectives.filter((x) => x !== r.id))); }
     },
     kpis: {
@@ -133,8 +163,10 @@
       remove: (r) => D.employees.splice(D.employees.indexOf(byId(D.employees, r.id)), 1),
       validate: (v) => { const u = byId(D.units, v.orgUnit); return u && u.dept !== v.dept ? `${u.name} belongs to another department.` : ""; }
     },
-    dirKpis: nestedKpis("director", { title: "Director KPIs", one: "director KPI", ownerLabel: "Directorate", ownerPlural: "directorates", prefix: "DK-", parentLevels: ["corporate"], parentLabel: "Supports corporate KPI" }),
-    deptKpis: nestedKpis("department", { title: "Department / division KPIs", one: "department KPI", ownerLabel: "Department", ownerPlural: "departments", prefix: "D-", parentLevels: ["director"], parentLabel: "Supports director KPI" }),
+    dirKpis: nestedKpis("director", { title: "Director KPIs", one: "director KPI", ownerLabel: "Directorate", ownerPlural: "directorates", prefix: "DK-", parentLevels: ["corporate"], parentLabel: "Supports corporate KPI", withObj: 1 }),
+    deptKpis: nestedKpis("department", { title: "Department / division KPIs", one: "department KPI", ownerLabel: "Department", ownerPlural: "departments", prefix: "D-", parentLevels: ["director"], parentLabel: "Supports director KPI", withObj: 1 }),
+    dirObjs: nestedObjectives("director", { title: "Director objectives", one: "director objective", ownerLabel: "Directorate", ownerPlural: "directorates", parentLabel: "Contributes to corporate objective", parents: () => D.objectives, map: "director" }),
+    deptObjs: nestedObjectives("department", { title: "Department objectives", one: "department objective", ownerLabel: "Department", ownerPlural: "departments", parentLabel: "Contributes to director objective", parents: () => allObjs("director"), map: "department" }),
     unitKpis: nestedKpis("unit", { title: "Unit KPIs", one: "unit KPI", ownerLabel: "Unit", ownerPlural: "units", prefix: "UK-", parentLevels: ["department"], parentLabel: "Supports department KPI" }),
     indKpis: nestedKpis("individual", { title: "Individual KPIs", one: "individual KPI", ownerLabel: "Person", ownerPlural: "people", prefix: "I-", parentLevels: ["unit", "department"], parentLabel: "Supports unit or department KPI" })
   };
@@ -205,7 +237,8 @@
     }
   });
   const TAB_GROUPS = [
-    ["Strategy", [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"]]],
+    ["Strategy", [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"]]],
+    ["Strategy maps", [["objectives", "1 Corporate"], ["dirObjs", "2 Director"], ["deptObjs", "3 Department"]]],
     ["Organisation", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
     ["Scorecard KPIs", [["kpis", "1 Corporate"], ["dirKpis", "2 Director"], ["deptKpis", "3 Department"], ["unitKpis", "4 Unit"], ["indKpis", "5 Individual"]]]
   ];
@@ -246,7 +279,7 @@
 
   function field(f, v, rec, editing) {
     const id = "f_" + f.k, req = f.req ? "required" : "";
-    if (f.type === "select") return `<label>${f.label}<select id="${id}">${f.options(rec).map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    if (f.type === "select") return `<label>${f.label}<select id="${id}">${f.options(rec).map(([o, l, own]) => `<option value="${esc(o)}" ${own ? `data-owner="${esc(own)}"` : ""} ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     if (f.type === "list") return `<label class="full">${f.label}<input id="${id}" type="text" placeholder="e.g. 100, 103, 101, 108" value="${esc((v || []).join(", "))}"></label>`;
     if (f.type === "textarea") return `<label class="full">${f.label}<textarea id="${id}" rows="3" ${req}>${esc(v ?? "")}</textarea></label>`;
     if (f.type === "multi") return `<fieldset class="full"><legend>${f.label}</legend><div class="checks">${f.options(rec).map(([o, l]) => `<label class="check"><input type="checkbox" name="${id}" value="${esc(o)}" ${(v || []).includes(o) ? "checked" : ""}> ${esc(l)}</label>`).join("") || '<span class="muted small">No other objectives</span>'}</div></fieldset>`;
@@ -265,6 +298,13 @@
       <div class="toolbar" style="justify-content:flex-end"><button type="button" class="btn ghost" id="cancel">Cancel</button><button class="btn" type="submit">${editing ? "Save changes" : "Add " + E.one}</button></div></form>`;
     dlg.showModal();
     $("#cancel").onclick = () => dlg.close();
+    /* Keep the objective list in step with the chosen owner (only that owner's strategy-map objectives). */
+    if ($("#f__owner") && $("#f_obj")) {
+      const sync = (keep) => { const own = $("#f__owner").value, sel = $("#f_obj"); let ok = false;
+        [...sel.options].forEach((op) => { const show = !op.dataset.owner || op.dataset.owner === own; op.hidden = !show; if (show && op.value === sel.value) ok = true; });
+        if (!keep || !ok) sel.value = ([...sel.options].find((op) => op.dataset.owner === own) || sel.options[0]).value; };
+      $("#f__owner").addEventListener("change", () => sync(false)); sync(true);
+    }
     $("#frm").onsubmit = (ev) => {
       ev.preventDefault();
       const v = {};
