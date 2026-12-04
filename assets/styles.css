@@ -402,3 +402,15 @@ tr.clickable { cursor: pointer; }
 .lock-note { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); }
 /* A closed year is read-only: hide the edit shortcuts on its pages (the shared strategic plan stays editable). */
 .year-closed main a[href^="manage.html?t="]:not([href*="t=plan"]) { display: none; }
+
+/* Excel import review */
+.imp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.imp-stats div { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
+.imp-stats b { font-size: 22px; }
+.imp-stats span { font-size: 12px; color: var(--muted); }
+.imp-stats .good b { color: var(--green); }
+.imp-stats .bad b { color: var(--red); }
+.imp-list { max-height: 280px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.imp-list table { margin: 0; }
+.imp-errs { max-height: 160px; overflow: auto; color: var(--red); }
+@media (max-width: 560px) { .imp-stats { grid-template-columns: repeat(2, 1fr); } }

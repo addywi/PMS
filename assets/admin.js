@@ -408,6 +408,31 @@
     };
   }
 
+  /* Excel import: show what will change (and what can't be applied) before saving anything. */
+  function replaceData(src) { Object.keys(D).forEach((k) => delete D[k]); Object.assign(D, A.clone(src)); }
+  function importReview(fileName, { restore, rows, hasKpiSheet }) {
+    const X = window.PMSExcel, backup = restore ? A.clone(D) : null;
+    if (restore) replaceData(restore);
+    const p = X.plan(rows);
+    if (restore) replaceData(backup);
+    const dlg = $("#dlg"), MAX = 60, n = p.changes.length;
+    const qMoves = Object.entries(p.quarters).map(([y, q]) => `${y} moves on to ${q}`);
+    dlg.innerHTML = `<h2>Import “${esc(fileName)}”</h2>
+      ${restore ? `<p class="lock-note">This is a full PMS export. Importing it <b>replaces all data</b> in this browser with the file's contents (${restore.years ? restore.years.length + " financial years" : "1 year"}), then applies any KPI changes below.</p>` : ""}
+      <div class="imp-stats"><div><b>${p.rows}</b><span>KPI rows read</span></div><div class="good"><b>${n}</b><span>will change</span></div><div><b>${p.unchanged}</b><span>unchanged</span></div><div class="${p.errors.length ? "bad" : ""}"><b>${p.errors.length}</b><span>can't be imported</span></div></div>
+      ${qMoves.length ? `<p class="small">Results now reach a later quarter: ${esc(qMoves.join(", "))}.</p>` : ""}
+      ${n ? `<h3>Changes</h3><div class="imp-list"><table><thead><tr><th>Year</th><th>KPI</th><th>Change</th></tr></thead><tbody>${p.changes.slice(0, MAX).map((c) => `<tr><td>${esc(c.year)}</td><td><span class="tag">${esc(c.kpi)}</span> ${esc(c.name)}<div class="muted small">${esc(c.level)} · ${esc(c.owner)}</div></td><td class="small">${c.diffs.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table>${n > MAX ? `<p class="muted small">…and ${n - MAX} more.</p>` : ""}</div>` : hasKpiSheet ? `<p class="muted">No KPI values differ from the data you have now.</p>` : ""}
+      ${p.errors.length ? `<h3>Can't be imported (these rows are skipped)</h3><ul class="small imp-errs">${p.errors.slice(0, MAX).map((x) => `<li>Row ${x.row}: ${esc(x.msg)}</li>`).join("")}${p.errors.length > MAX ? `<li>…and ${p.errors.length - MAX} more.</li>` : ""}</ul>` : ""}
+      <div class="toolbar" style="justify-content:flex-end"><button class="btn ghost" id="ok">Cancel</button>${n || restore ? `<button class="btn" id="yes">${restore ? `Replace data${n ? ` and apply ${n} change${n > 1 ? "s" : ""}` : ""}` : `Apply ${n} change${n > 1 ? "s" : ""}`}</button>` : ""}</div>`;
+    dlg.showModal();
+    $("#ok").onclick = () => dlg.close();
+    if ($("#yes")) $("#yes").onclick = () => {
+      if (restore) replaceData(restore);
+      X.apply(p);
+      reloadWith(`${restore ? "Imported all data from Excel. " : ""}${n ? `Updated ${n} KPI${n > 1 ? "s" : ""}.` : ""}${p.errors.length ? ` ${p.errors.length} row${p.errors.length > 1 ? "s were" : " was"} skipped.` : ""}${qMoves.length ? " " + qMoves.join(", ") + "." : ""}`.trim());
+    };
+  }
+
   function askDelete(row) {
     const E = ENT[tab], deps = E.deps(row), dlg = $("#dlg"), label = row.name || row.id;
     dlg.innerHTML = deps.length
@@ -431,11 +456,17 @@
           <div class="table-wrap" id="list"></div>
         </div>
       </div>
-      <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export to keep a copy, or reset to start over.</span></div>
-        <span style="margin-left:auto"></span><button class="btn ghost" id="exp">⬇ Export JSON</button><label class="btn ghost" style="cursor:pointer">⬆ Import JSON<input type="file" id="imp" accept=".json,application/json" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
+      <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export to Excel to keep a copy, or fill in KPI targets and actuals in the template and import it back.</span></div>
+        <span style="margin-left:auto"></span><button class="btn ghost" id="tpl" title="Excel sheet with every KPI, its target and an actual for each quarter">⬇ KPI data template</button><button class="btn ghost" id="exp" title="Everything, one sheet per area">⬇ Export Excel</button><label class="btn ghost" style="cursor:pointer" title="A filled-in KPI template or a full export">⬆ Import Excel<input type="file" id="imp" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label><button class="btn ghost danger-text" id="rst">↺ Reset to sample data</button></div></div>
       <dialog id="dlg"></dialog><div id="toast" role="status"></div>`;
-    $("#exp").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 2)], { type: "application/json" })); a.download = "pms-data.json"; a.click(); };
-    $("#imp").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()); if (!d.objectives || !d.kpis || !d.departments || !d.employees) throw 0; Object.assign(D, d); commit("Imported data."); } catch (_) { toast("That file isn't PMS data."); } };
+    const X = window.PMSExcel, noXL = () => (X && X.ready() ? false : (toast("The Excel library didn't load."), true));
+    $("#exp").onclick = () => { if (!noXL()) { X.exportAll(); toast("Exported to Excel."); } };
+    $("#tpl").onclick = () => { if (!noXL()) { X.downloadTemplate(); toast("KPI data template downloaded."); } };
+    $("#imp").onchange = async (e) => {
+      const file = e.target.files[0]; e.target.value = "";
+      if (!file || noXL()) return;
+      try { importReview(file.name, await X.read(file)); } catch (err) { toast(err.message || "That file couldn't be read as Excel."); }
+    };
     $("#rst").onclick = () => { const dlg = $("#dlg"); dlg.innerHTML = `<h2>Reset to sample data?</h2><p>All your additions, edits and deletions in this browser will be lost.</p><div class="toolbar" style="justify-content:flex-end"><button class="btn ghost" id="ok">Cancel</button><button class="btn danger" id="yes">Reset</button></div>`; dlg.showModal(); $("#ok").onclick = () => dlg.close(); $("#yes").onclick = () => { A.reset(); dlg.close(); toast("Sample data restored."); draw(); }; };
     draw();
     if (A.qs("msg")) { toast(A.qs("msg")); history.replaceState(null, "", "?t=" + tab); }

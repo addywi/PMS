@@ -41,6 +41,16 @@ Pick the year in the top-right corner of any page. Each financial year keeps its
 
 Manage › Setup › **Financial years** adds, edits and deletes years. **Roll over** starts a new year from an existing one: it copies the organisation, objectives and KPIs, moves the targets by a percentage you choose, and clears the actuals. The sample data has FY2025 (closed), FY2026 (active) and FY2027 (planning).
 
+## Excel import and export
+
+In **⚙ Manage › Data**:
+
+- **⬇ KPI data template** downloads an Excel workbook with one row per KPI per financial year (all five levels): year, level, owner, KPI ID and name, unit, direction, weight, target and an actual for Q1–Q4, pre-filled with today's data.
+- **⬇ Export Excel** downloads everything: the same KPI data sheet plus sheets for financial years, objectives, organisation, people and the strategic plan. A hidden `_pms` sheet holds an exact copy so the file can be imported back without loss.
+- **⬆ Import Excel** reads a filled-in template or a full export. Before anything is saved it shows how many rows change, every change (old → new) and any rows that can't be imported (unknown year or KPI, closed year, numbers missing or out of order). Rows with problems are skipped.
+
+Excel support uses [SheetJS](https://sheetjs.com) 0.18.5, included in `assets/vendor/` so the mockup also works offline.
+
 ## Scoring rules used in the mockup
 
 - **Achievement** = actual ÷ target (higher-is-better) or target ÷ actual (lower-is-better), capped at 120%.
@@ -60,6 +70,7 @@ units.html, individual.html, org-structure.html, cascade.html, manage.html
 assets/data.js    sample data: plan, objectives, corporate KPIs, directorates, departments, units, people
 assets/app.js     scoring helpers and page renderers (incl. strategic plan)
 assets/admin.js   Manage page (add / edit / delete forms)
+assets/excel.js   Excel export, KPI data template and import (Manage page)
 assets/styles.css styles (light and dark mode)
 ```
 
