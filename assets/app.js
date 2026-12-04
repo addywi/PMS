@@ -94,9 +94,12 @@
     const atRisk = D.kpis.map((k) => ({ k, a: achievement(k) })).filter((x) => x.a < 100).sort((a, b) => a.a - b.a).slice(0, 6);
     const depts = D.departments.map((d) => ({ d, s: deptScore(d) })).sort((a, b) => b.s - a.s);
     $("#app").innerHTML = `
+      <a class="bsc-banner" href="balanced-scorecard.html"><b>Balanced scorecard</b>
+        ${D.perspectives.map((p) => { const k = byId(D.kpis, p.headline); const a = k && achievement(k); return `<span>${esc(p.name)} ${pill(a, k ? fmt(k.actual, k.unit) + " / " + fmt(k.target, k.unit) : "–")}</span>`; }).join("")}
+        <span class="go">Open dashboard →</span></a>
       <div class="grid grid-4">
         <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${n1(org)}%</div>${pill(org, statusLabel[status(org)])}</div>
-        ${D.perspectives.map((p) => { const s = perspScore(p); return `<div class="card" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${n1(s)}%</div>${bar(s)}</div>`; }).join("")}
+        ${D.perspectives.map((p) => { const s = perspScore(p); return `<a class="card card-link" href="balanced-scorecard.html" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${n1(s)}%</div>${bar(s)}</a>`; }).join("")}
       </div>
       <div class="grid grid-2" style="margin-top:16px">
         <div class="card"><h2>Strategic objectives</h2>
@@ -318,10 +321,10 @@
         <div class="bsc-trend t-${trend}" title="${trend === "flat" ? "No change" : trend === "up" ? "Improving vs last quarter" : "Worse than last quarter"}">${trend === "flat" ? "→" : trend === "up" ? "↑" : "↓"}</div>
       </div>`;
     }).join("");
-    const rev = byId(D.kpis, "K-F1a") || D.kpis.find((k) => k.unit === "$M"), rs = series(rev);
+    const cfg = D.bsc || {}, rev = byId(D.kpis, cfg.revenue) || D.kpis.find((k) => k.unit === "$M"), rs = series(rev);
     const growth = rs.slice(1).map((v, i) => pct(v, rs[i]));
     const yoy = rs.length >= 5 ? pct(rs[rs.length - 1], rs[rs.length - 5]) : growth.reduce((a, b) => a + b, 0);
-    const csat = byId(D.kpis, "K-C2a") || byId(D.kpis, headline(byId(D.perspectives, "CUS") || {})?.id), cs = series(csat);
+    const csat = byId(D.kpis, cfg.satisfaction) || byId(D.kpis, headline(byId(D.perspectives, "CUS") || {})?.id), cs = series(csat);
     const csChange = cs.length > 1 ? pct(cs[cs.length - 1], cs[cs.length - 2]) : 0;
     const money = (k) => (k.unit === "$M" ? "$" + Math.round(k.actual * 1e6).toLocaleString() : fmt(k.actual, k.unit));
     $("#app").innerHTML = `<div class="bsc">
@@ -332,7 +335,7 @@
         <div class="bsc-legend"><span><i class="st-green"></i>meets or exceeds target</span><span><i class="st-amber"></i>within 10% of reaching target</span><span><i class="st-red"></i>more than 10% below target</span></div>
       </section>
       <div class="bsc-side">
-        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">Revenue</h3>
+        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">${rev && rev.name !== "Revenue" ? esc(rev.name) : "Revenue"}</h3>
           <div class="bsc-big">${rev ? money(rev) : "–"}</div><div class="bsc-sub">${rev ? "This quarter · target " + fmt(rev.target, rev.unit) : ""}</div>
           <div class="bsc-line">${lineChart(rs, qLabels(rs.length))}</div></section>
         <section class="bsc-panel bsc-tile bsc-split"><h3 class="bsc-title">Sales growth</h3>
@@ -342,7 +345,7 @@
           <div class="bsc-big ${csChange < 0 ? "neg" : ""}">${signed(csChange)}</div><div class="bsc-sub">${csat ? `${esc(csat.name)} ${fmt(csat.actual, csat.unit)}, vs last quarter` : ""}</div>
           <div class="bsc-line amber">${lineChart(cs, qLabels(cs.length))}</div></section>
       </div></div>
-      <p class="muted small" style="margin-top:12px">Pick the measure shown for each perspective from the menu under its name. Trend compares this quarter with last quarter. <a href="kpis.html">See all corporate KPIs →</a></p>`;
+      <p class="muted small" style="margin-top:12px">Pick the measure shown for each perspective from the menu under its name. Trend compares this quarter with last quarter. <a href="manage.html?t=scorecard">✎ Edit scorecard settings and KPI history</a> · <a href="kpis.html">See all corporate KPIs →</a></p>`;
     document.querySelectorAll(".bsc-pick").forEach((sel) => (sel.onchange = () => { byId(D.perspectives, sel.dataset.p).headline = sel.value; save(); pages.bsc(); }));
   };
 

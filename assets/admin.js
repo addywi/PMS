@@ -44,7 +44,8 @@
       fields: [
         { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
         { k: "obj", label: "Objective", type: "select", options: () => D.objectives.map((o) => [o.id, o.id + " " + o.name]) },
-        ...measure, { k: "freq", label: "Frequency", type: "select", options: () => FREQ }
+        ...measure, { k: "freq", label: "Frequency", type: "select", options: () => FREQ },
+        { k: "history", label: "Previous quarters' actuals, oldest first (for trends and charts)", type: "list", full: 1 }
       ],
       blank: () => ({ id: nextId("K-", D.kpis), name: "", obj: D.objectives[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 100, freq: "Monthly" }),
       key: (r) => r.id,
@@ -118,6 +119,30 @@
   };
   const quarters = () => { const o = []; for (let y = D.plan.start; y <= D.plan.end; y++) for (let q = 1; q <= 4; q++) o.push([`${y}-Q${q}`, `${y} Q${q}`]); return o; };
   Object.assign(ENT, {
+    scorecard: {
+      title: "Balanced scorecard perspectives", one: "perspective", noAdd: 1, noDelete: 1,
+      rows: () => D.perspectives,
+      cols: [["Perspective", (r) => `<b style="color:${r.color}">${esc(r.name)}</b>`], ["Headline measure", (r) => esc(byId(D.kpis, r.headline)?.name || "–")],
+        ["Target", (r) => { const k = byId(D.kpis, r.headline); return k ? fmt(k.target, k.unit) : "–"; }, 1], ["Current", (r) => { const k = byId(D.kpis, r.headline); return k ? pill(achievement(k), fmt(k.actual, k.unit)) : "–"; }, 1],
+        ["History", (r) => { const k = byId(D.kpis, r.headline); return k?.history?.length ? k.history.join(", ") : '<span class="muted">none</span>'; }]],
+      fields: [
+        { k: "name", label: "Perspective name", req: 1 },
+        { k: "headline", label: "Headline measure on the dashboard", type: "select", options: (r) => D.kpis.filter((k) => byId(D.objectives, k.obj)?.p === r.id).map((k) => [k.id, k.id + " " + k.name]) }
+      ],
+      key: (r) => r.id,
+      update: (r, v) => Object.assign(byId(D.perspectives, r.id), v),
+      note: () => `Side tiles: <b>${esc(byId(D.kpis, D.bsc?.revenue)?.name || "–")}</b> and <b>${esc(byId(D.kpis, D.bsc?.satisfaction)?.name || "–")}</b> · <button class="icon-btn" id="tiles">✎ Change tiles</button> · Edit a KPI's quarterly history on the <a href="?t=kpis">Corporate KPIs</a> tab.`
+    },
+    tiles: {
+      hidden: 1, title: "Dashboard tiles", one: "dashboard tiles", noAdd: 1, noDelete: 1,
+      rows: () => [{ id: "TILES", ...(D.bsc || {}) }], cols: [],
+      fields: [
+        { k: "revenue", label: "Revenue / sales growth tile", type: "select", options: () => D.kpis.map((k) => [k.id, k.id + " " + k.name]) },
+        { k: "satisfaction", label: "Customer satisfaction tile", type: "select", options: () => D.kpis.map((k) => [k.id, k.id + " " + k.name]) }
+      ],
+      key: (r) => r.id,
+      update: (r, v) => { D.bsc = { ...(D.bsc || {}), ...v }; }
+    },
     plan: {
       title: "Plan statement", one: "plan statement", noAdd: 1, noDelete: 1,
       rows: () => [{ id: "PLAN", ...D.plan, vision: D.vision }],
@@ -182,7 +207,7 @@
       validate: (v) => (A.qIndex(v.end) < A.qIndex(v.start) ? "End must be after start." : v.progress < 0 || v.progress > 100 ? "Progress must be 0–100." : "")
     }
   });
-  const TABS = [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
+  const TABS = [["scorecard", "Scorecard"], ["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
 
   let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
@@ -204,6 +229,8 @@
       ${E.filter ? `<select id="flt"><option value="">All ${E.filter === ENT.deptKpis.filter ? "departments" : "people"}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
       ${E.noAdd ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
+    $("#note").innerHTML = E.note ? E.note() : "";
+    if ($("#tiles")) $("#tiles").onclick = () => openForm(ENT.tiles.rows()[0], "tiles");
     $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
         <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
@@ -220,6 +247,7 @@
   function field(f, v, rec, editing) {
     const id = "f_" + f.k, req = f.req ? "required" : "";
     if (f.type === "select") return `<label>${f.label}<select id="${id}">${f.options(rec).map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    if (f.type === "list") return `<label class="full">${f.label}<input id="${id}" type="text" placeholder="e.g. 100, 103, 101, 108" value="${esc((v || []).join(", "))}"></label>`;
     if (f.type === "textarea") return `<label class="full">${f.label}<textarea id="${id}" rows="3" ${req}>${esc(v ?? "")}</textarea></label>`;
     if (f.type === "multi") return `<fieldset class="full"><legend>${f.label}</legend><div class="checks">${f.options(rec).map(([o, l]) => `<label class="check"><input type="checkbox" name="${id}" value="${esc(o)}" ${(v || []).includes(o) ? "checked" : ""}> ${esc(l)}</label>`).join("") || '<span class="muted small">No other objectives</span>'}</div></fieldset>`;
     const list = f.list ? `<datalist id="${id}_l">${[...new Set(f.list())].map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` : "";
@@ -227,8 +255,8 @@
     return `<label>${f.label}<input id="${id}" type="${f.type === "number" ? "number" : "text"}" step="any" value="${esc(v ?? "")}" ${req} ${ro} ${f.list ? `list="${id}_l"` : ""}>${list}</label>`;
   }
 
-  function openForm(row) {
-    const E = ENT[tab], editing = !!row;
+  function openForm(row, ent = tab) {
+    const E = ENT[ent], editing = !!row;
     const rec = row ? (E.toForm ? E.toForm(row) : row) : E.blank(filter);
     const dlg = $("#dlg");
     dlg.innerHTML = `<form method="dialog" id="frm"><h2>${editing ? "Edit" : "Add"} ${E.one}</h2>
@@ -242,16 +270,18 @@
       const v = {};
       E.fields.forEach((f) => {
         if (f.type === "multi") v[f.k] = [...document.querySelectorAll(`[name="f_${f.k}"]:checked`)].map((c) => c.value);
+        else if (f.type === "list") { const raw = $("#f_" + f.k).value.trim(); v[f.k] = raw ? raw.split(/[,;\s]+/).filter(Boolean).map(Number) : []; }
         else { const raw = $("#f_" + f.k).value.trim(); v[f.k] = f.type === "number" ? Number(raw) : raw; }
       });
       if (!editing && v.id !== undefined && E.rows().some((r) => r.id === v.id)) { $("#err").textContent = `ID ${v.id} is already used.`; return; }
+      if (E.fields.some((f) => f.type === "list" && v[f.k].some(isNaN))) { $("#err").textContent = "History must be numbers separated by commas."; return; }
       if (E.fields.some((f) => f.type === "number" && isNaN(v[f.k]))) { $("#err").textContent = "Target, actual and weight must be numbers."; return; }
       const bad = E.validate && E.validate(v); if (bad) { $("#err").textContent = bad; return; }
       if (v.target === 0 && v.polarity === "up") { $("#err").textContent = "Target can't be 0."; return; }
       if (v.actual === 0 && v.polarity === "down") { $("#err").textContent = "For lower-is-better KPIs, actual can't be 0."; return; }
       editing ? E.update(row, v) : E.add(v);
       dlg.close();
-      commit(`${editing ? "Updated" : "Added"} ${E.one} “${v.name || v.title || v.id}”.`);
+      const nm = v.name || v.title || v.id; commit(`${editing ? "Updated" : "Added"} ${E.one}${nm ? ` “${nm}”` : ""}.`);
     };
   }
 
@@ -270,6 +300,7 @@
       <div class="card">
         <div class="tabs" id="tabs" role="tablist"></div>
         <div class="toolbar" id="tools" style="margin:14px 0"></div>
+        <p class="small muted" id="note" style="margin:-6px 0 12px"></p>
         <div class="table-wrap" id="list"></div>
       </div>
       <div class="card" style="margin-top:16px"><div class="toolbar"><div><h3 style="margin:0">Data</h3><span class="muted small">Changes are saved in this browser only. Export to keep a copy, or reset to start over.</span></div>

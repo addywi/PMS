@@ -12,6 +12,8 @@ window.PMS = {
   ceo: { name: "Elena Rossi", title: "Chief Executive Officer" },
   vision: "Become the region's most trusted supplier by 2028",
   /* Strategic plan: the top of the cascade. Goals link to strategy-map objectives; initiatives deliver goals. */
+  /* Balanced scorecard dashboard: KPIs shown in the side tiles. */
+  bsc: { revenue: "K-F1a", satisfaction: "K-C2a" },
   plan: {
     title: "Strategic Plan 2026–2028",
     start: 2026, end: 2028,

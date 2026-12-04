@@ -230,3 +230,9 @@ legend { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 4px;
 .bsc-split-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
 .bsc-empty { opacity: .7; font-size: 12px; text-align: center; }
 @media (max-width: 560px) { .bsc-head, .bsc-row { grid-template-columns: minmax(0, 1fr) 64px 64px 44px; gap: 6px; } .bsc-label > span { font-size: 14px; } .bsc-box { font-size: 14px; } .bsc-trend { width: 36px; height: 36px; font-size: 18px; } .bsc-big { font-size: 24px; } }
+a.card-link { display: block; color: inherit; } a.card-link:hover { text-decoration: none; border-color: var(--accent); }
+.bsc-banner { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--radius); background: linear-gradient(90deg, #0f5f63, #1d7f7f); color: #fff; box-shadow: var(--shadow); }
+.bsc-banner:hover { text-decoration: none; filter: brightness(1.08); }
+.bsc-banner b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.bsc-banner span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.bsc-banner .go { margin-left: auto; font-weight: 600; }
