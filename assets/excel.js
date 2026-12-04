@@ -6,7 +6,9 @@
   const A = window.PMSApp, D = A.D;
   const KPI_SHEET = "KPI data", RAW_SHEET = "_pms", CHUNK = 30000;
   const QS = ["Q1 actual", "Q2 actual", "Q3 actual", "Q4 actual"];
-  const COLS = ["Year", "Year status", "Level", "Owner ID", "Owner", "KPI ID", "KPI", "Unit", "Direction", "Weight %", "Target", ...QS];
+  const COLS = ["Year", "Year status", "Level", "Owner ID", "Owner", "KPI ID", "KPI", "Unit", "Direction", "Formula", "Calculation", "A is", "B is", "Weight %", "Target", ...QS, "Current quarter A", "Current quarter B"];
+  const fxName = (t) => A.FORMULAS[t].name;
+  const fxKey = (v) => { const x = String(v || "").trim().toLowerCase(); return Object.keys(A.FORMULAS).find((k) => k === x || A.FORMULAS[k].name.toLowerCase() === x || A.FORMULAS[k].name.toLowerCase().split(" ")[0] === x) || null; };
   const qn = (q) => Number(String(q).replace(/\D/g, "")) || 1;
   const today = () => new Date().toISOString().slice(0, 10);
 
@@ -22,7 +24,9 @@
     const rows = [];
     D.years.filter((y) => !year || y.id === year).forEach((y) => A.withYear(y.id, () => A.allKpis().filter((x) => !level || x.lv.key === level).forEach(({ k, lv, ent }) => {
       const q = quartersOf(k, qn(y.quarter));
-      rows.push([y.id, y.status, lv.name, lv.key === "corporate" ? "CORP" : ent.id, ent.name, k.id, k.name, k.unit, k.polarity === "down" ? "Lower is better" : "Higher is better", k.weight, k.target, ...q]);
+      const t = A.formulaOf(k), F = A.FORMULAS[t];
+      rows.push([y.id, y.status, lv.name, lv.key === "corporate" ? "CORP" : ent.id, ent.name, k.id, k.name, k.unit, k.polarity === "down" ? "Lower is better" : "Higher is better",
+        fxName(t), A.calcSteps(t, k.unit), k.aLabel || F.a, F.b ? k.bLabel || F.b : "", k.weight, k.target, ...q, k.inA ?? null, F.b ? k.inB ?? null : null]);
     })));
     return rows;
   }
@@ -32,7 +36,7 @@
     if (rows.length > 1) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) };
     return ws;
   }
-  const KPI_WIDTHS = [9, 11, 20, 10, 24, 12, 34, 6, 16, 9, 10, 10, 10, 10, 10];
+  const KPI_WIDTHS = [9, 11, 20, 10, 24, 12, 34, 6, 16, 12, 14, 30, 24, 9, 10, 10, 10, 10, 10, 16, 16];
   const kpiSheet = (scope) => sheet([COLS, ...kpiRows(scope)], KPI_WIDTHS);
   const howTo = (title) => [
     [title], [],
@@ -41,6 +45,8 @@
     ["2. Change Target, Weight % and the quarterly actuals (Q1–Q4). Leave a quarter blank if there is no result yet."],
     ["3. Fill quarters in order: a later quarter can't have a value while an earlier one is blank."],
     ["4. Year, Level, Owner, KPI ID, KPI, Unit and Direction identify the KPI. They are not changed by an import."],
+    ["   Formula is one of: Count (A) · Percentage (A ÷ B × 100) · Sum / total (A) · Average (A ÷ B) · Ratio (A ÷ B). You can change it, and rename “A is” / “B is”."],
+    ["   Optional: fill “Current quarter A” (and B) to have the current quarter's actual calculated from them instead of typing it."],
     ["5. Closed years are read-only. Reopen a year in Manage › Financial years before importing changes to it."],
     ["6. To add a new KPI, add it in Manage first, then download a new template."],
     ["7. In Manage, use “⬆ Import Excel”. You see every change and any problems before anything is saved."],
@@ -126,10 +132,18 @@
       seen.add(yid + "|" + kid);
       const f = A.withYear(yid, () => A.findK(kid));
       if (!f) return err(`this KPI isn't in ${yid}. Add it in Manage first, then download a new template.`);
-      const k = f.k, target = num(get(r, "Target")), weight = col("Weight %") < 0 ? k.weight : num(get(r, "Weight %")), vals = QS.map((q) => num(get(r, q)));
+      const k = f.k, oldT = A.formulaOf(k), fxCell = get(r, "Formula"), t = col("Formula") < 0 || fxCell === "" ? oldT : fxKey(fxCell);
+      if (!t) return err(`Formula “${fxCell}” isn't one of Count, Percentage, Sum / total, Average or Ratio.`);
+      const F = A.FORMULAS[t], inA = num(get(r, "Current quarter A")), inB = F.b ? num(get(r, "Current quarter B")) : null;
+      const aLabel = col("A is") < 0 ? k.aLabel : String(get(r, "A is") ?? "").trim(), bLabel = col("B is") < 0 || !F.b ? k.bLabel : String(get(r, "B is") ?? "").trim();
+      if ((inA != null && isNaN(inA)) || (inB != null && isNaN(inB))) return err("Current quarter A and B must be numbers.");
+      if (inA != null && F.b && (inB == null || inB === 0)) return err(`${F.name} needs B (${bLabel || F.b}), and it can't be 0.`);
+      const target = num(get(r, "Target")), weight = col("Weight %") < 0 ? k.weight : num(get(r, "Weight %")), vals = QS.map((q) => num(get(r, q)));
       if (target == null || isNaN(target) || target === 0) return err("Target must be a number other than 0.");
       if (weight == null || isNaN(weight) || weight < 0 || weight > 100) return err("Weight % must be a number from 0 to 100.");
       const badQ = QS.find((q, j) => vals[j] != null && isNaN(vals[j])); if (badQ) return err(`${badQ} must be a number.`);
+      /* Inputs A and B, when given, decide the current quarter's actual. */
+      if (inA != null) { const cq = Math.max(qn(y.quarter), reach[yid] || 0); vals[cq - 1] = A.calcFormula(t, inA, inB, k.unit); }
       if (k.polarity === "down" && vals.some((v) => v === 0)) return err("for “lower is better” KPIs an actual can't be 0.");
       const first = vals.findIndex((v) => v != null), last = vals.map((v) => v != null).lastIndexOf(true);
       if (first >= 0 && vals.slice(first, last + 1).some((v) => v == null)) return err(`fill quarters in order: ${QS[vals.slice(first, last + 1).findIndex((v) => v == null) + first].replace(" actual", "")} is blank but a later quarter has a value.`);
@@ -141,17 +155,23 @@
       const before = quartersOf(k, curQ), diffs = [];
       if (target !== k.target) diffs.push(`target ${show(k.target, k.unit)} → ${show(target, k.unit)}`);
       if (weight !== k.weight) diffs.push(`weight ${k.weight}% → ${weight}%`);
+      if (t !== oldT) diffs.push(`formula ${A.FORMULAS[oldT].name} → ${F.name}`);
+      const defA = (x) => (x && x !== A.FORMULAS[oldT].a && x !== F.a ? x : ""), defB = (x) => (x && x !== A.FORMULAS[oldT].b && x !== F.b ? x : "");
+      if (defA(aLabel) !== defA(k.aLabel || "")) diffs.push(`A is “${aLabel}”`);
+      if (F.b && defB(bLabel) !== defB(k.bLabel || "")) diffs.push(`B is “${bLabel}”`);
+      if ((inA ?? null) !== (k.inA ?? null)) diffs.push(`A ${show(k.inA, "#")} → ${show(inA, "#")}`);
+      if (F.b && (inB ?? null) !== (k.inB ?? null)) diffs.push(`B ${show(k.inB, "#")} → ${show(inB, "#")}`);
       QS.forEach((q, j) => { if (before[j] !== vals[j]) diffs.push(`${q.replace(" actual", "")} ${show(before[j], k.unit)} → ${show(vals[j], k.unit)}`); });
       if (!diffs.length) { out.unchanged++; return; }
       if (y.status === "Closed") return err(`${yid} is closed, so it can't be changed. Reopen it in Manage › Financial years first.`);
       if (newQ !== curQ) out.quarters[yid] = "Q" + newQ;
-      out.changes.push({ year: yid, kpi: kid, name: k.name, level: f.lv.short, owner: f.ent.name, diffs, set: { target, weight, history, actual } });
+      out.changes.push({ year: yid, kpi: kid, name: k.name, level: f.lv.short, owner: f.ent.name, diffs, set: { target, weight, history, actual, formula: t, aLabel: defA(aLabel) || undefined, bLabel: F.b ? defB(bLabel) || undefined : undefined, inA: inA ?? undefined, inB: inB ?? undefined } });
     });
     return out;
   }
 
   function apply(p) {
-    p.changes.forEach((c) => A.withYear(c.year, () => { const f = A.findK(c.kpi); if (f) Object.assign(f.k, c.set); }));
+    p.changes.forEach((c) => A.withYear(c.year, () => { const f = A.findK(c.kpi); if (!f) return; Object.entries(c.set).forEach(([key, v]) => (v === undefined ? delete f.k[key] : (f.k[key] = v))); }));
     Object.entries(p.quarters).forEach(([id, q]) => { A.yearOf(id).quarter = q; });
     A.syncPeriod();
   }

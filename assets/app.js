@@ -14,7 +14,7 @@
   /* A new year built from another one: same structure, targets moved by `pct` %, no actuals yet. */
   function rollYear(snap, pct) {
     const s = clone(snap);
-    eachKpi(s, (k) => { const f = 1 + (k.polarity === "down" ? -pct : pct) / 100; k.target = rnd(k.target * f, k.target); k.actual = null; k.history = []; });
+    eachKpi(s, (k) => { const f = 1 + (k.polarity === "down" ? -pct : pct) / 100; k.target = rnd(k.target * f, k.target); k.actual = null; k.history = []; delete k.inA; delete k.inB; });
     return s;
   }
   /* Sample data: a closed prior year (final results) and a planning year (targets only). */
@@ -26,6 +26,7 @@
       k.target = rnd(k.target * (dn ? 1.05 : 0.95), k.target);
       k.actual = rnd(a * (dn ? 1.02 : 0.97), k.actual);
       k.history = (dn ? [1.12, 1.08, 1.04] : [0.88, 0.92, 0.96]).map((m) => rnd(k.actual * m, k.actual));
+      delete k.inA; delete k.inB;
     });
     return { FY2025: prior, FY2027: rollYear(cur, 5) };
   }
@@ -50,6 +51,53 @@
   const getPref = () => { try { return localStorage.getItem(VIEW_YEAR); } catch (e) { return null; } };
   function showYear(id) { try { localStorage.setItem(VIEW_YEAR, id); } catch (e) {} swapYear(id); }
   if (D.years) { const want = yearOf(getPref()) ? getPref() : activeYear().id; swapYear(want); syncPeriod(); }
+
+  /* ---------- KPI formula types ---------- */
+  /* Every KPI is one of five basic formulas. A and B are the inputs for the current quarter;
+     when they are entered, the actual is calculated from them. */
+  const FORMULAS = {
+    count: { name: "Count", calc: "A", a: "Number counted", b: null,
+      eg: "Number of satisfied customers · number of workplace accidents · number of sales",
+      use: "The easiest way to put a quantity to what you observe. Works well when the population you observe stays about the same size over time.",
+      watch: "When the population grows or shrinks, counts mislead. Use a percentage instead." },
+    percent: { name: "Percentage", calc: "A ÷ B × 100", a: "Number with the result", b: "Total population",
+      eg: "% of customers who are satisfied · % of employees injured at work · % of sales calls that resulted in a sale",
+      use: "Shows how much of a population matches the result, so it stays fair when the population changes size.",
+      watch: "Treats the result as yes or no. It doesn't show the degree, such as how satisfied or how badly injured." },
+    sum: { name: "Sum / total", calc: "A", a: "Total", b: null,
+      eg: "Total time spent on sales calls · total sales revenue invoiced",
+      use: "A continuous measure (any value, including decimals) for amounts such as money, time or volume.",
+      watch: "Like counts, totals mislead when the scope or opportunity changes size from period to period." },
+    average: { name: "Average", calc: "A ÷ B", a: "Sum of values", b: "Number of items or people",
+      eg: "Average customer satisfaction rating · average days lost to injury per employee · average revenue per sales call",
+      use: "Shows the overall degree or extent of a result, not just whether it happens.",
+      watch: "Volatile with small populations (2 or 3 values is next to useless), skewed by outliers and by lopsided distributions. Consider leaving outliers out with a footnote, or using a median." },
+    ratio: { name: "Ratio", calc: "A ÷ B", a: "Numerator total (output)", b: "Denominator total (input)",
+      eg: "Revenue received ÷ revenue invoiced · revenue ÷ hours spent on the sales calls that generated it",
+      use: "Divides one total by another total from the same population, which makes it a good productivity measure (output ÷ input).",
+      watch: "Unlike an average, the denominator is another measure, not a count of the population. Make sure both totals cover the same scope and period." }
+  };
+  function inferFormula(k) {
+    const n = String(k.name || "");
+    if (/\bper\b|\//i.test(n)) return k.unit === "%" ? "ratio" : "average";
+    if (k.unit === "%") return "percent";
+    if (k.unit === "#") return "count";
+    if (k.unit === "pts") return "average";
+    return "sum";
+  }
+  const formulaOf = (k) => (FORMULAS[k.formula] ? k.formula : inferFormula(k));
+  /* The actual from inputs A and B, or null when they're not entered. Shown in the KPI's unit (×100 when the unit is %). */
+  function calcFormula(type, a, b, unit) {
+    const F = FORMULAS[type] || FORMULAS.sum;
+    if (a == null || a === "" || isNaN(a)) return null;
+    if (F.b && (b == null || b === "" || isNaN(b) || Number(b) === 0)) return null;
+    let v = type === "count" || type === "sum" ? Number(a) : Number(a) / Number(b);
+    if (type === "percent" || ((type === "ratio" || type === "average") && unit === "%")) v *= 100;
+    return Math.round(v * 100) / 100;
+  }
+  const calcSteps = (type, unit) => { const F = FORMULAS[type]; return F.calc + ((type === "ratio" || type === "average") && unit === "%" ? " × 100" : ""); };
+  /* Give every KPI a formula type (older data and the sample data don't have one). */
+  [D, ...Object.values(D.yearData || {})].forEach((snap) => eachKpi(snap, (k) => { if (!FORMULAS[k.formula]) k.formula = inferFormula(k); }));
   const n1 = (v) => (v == null || isNaN(v) ? "–" : v.toFixed(1));
   const pc = (v) => (v == null || isNaN(v) ? "–" : v.toFixed(1) + "%");
   function save() { try { localStorage.setItem(STORE, JSON.stringify(D)); return true; } catch (e) { return false; } }
@@ -369,6 +417,15 @@
       <div class="cs-card-foot">${deltaHtml(d, " pts")}<span class="muted small">${pv != null ? "was " + fmt(pv, k.unit) + " · " : ""}${k.freq ? k.freq + " · " : ""}w${k.weight}%</span></div>
     </button>`;
   }
+  function formulaBox(k) {
+    const t = formulaOf(k), F = FORMULAS[t], hasIn = k.inA != null && k.inA !== "";
+    const calc = hasIn ? calcFormula(t, k.inA, k.inB, k.unit) : null;
+    return `<div class="fx-box"><div class="fx-head"><span class="fx-badge">${esc(F.name)}</span><b>How it's measured</b><code class="fx-calc">${esc(calcSteps(t, k.unit))}</code></div>
+      ${hasIn ? `<div class="fx-inputs"><span><span class="muted small">A · ${esc(k.aLabel || F.a)}</span><b>${fmt(Number(k.inA), "#")}</b></span>${F.b ? `<span class="fx-op">÷</span><span><span class="muted small">B · ${esc(k.bLabel || F.b)}</span><b>${fmt(Number(k.inB), "#")}</b></span>` : ""}<span class="fx-op">=</span><span><span class="muted small">This quarter</span><b>${calc == null ? "–" : fmt(calc, k.unit)}</b></span></div>`
+        : `<p class="muted small" style="margin:6px 0">A: ${esc(k.aLabel || F.a)}${F.b ? ` · B: ${esc(k.bLabel || F.b)}` : ""}. No inputs entered for this quarter; the actual was entered directly.</p>`}
+      <p class="small" style="margin:6px 0 2px"><b>Use it when:</b> ${esc(F.use)}</p><p class="small muted" style="margin:0"><b>Watch out:</b> ${esc(F.watch)}</p></div>`;
+  }
+
   function kpiDrawer(k, lv, ent) {
     const o = objOf(k), p = o && persp(o.p), a = achievement(k), up = chain(k), kids = childrenOf(k.id), next = LEVELS[lv.i + 1];
     const gap = k.polarity === "down" ? k.actual - k.target : k.target - k.actual;
@@ -384,6 +441,7 @@
       <div class="cs-drawer-chart">${spark(k, 560, 200, true)}</div>
       ${(() => { const lo = !byId(D.objectives, k.obj || "") && (ent.objectives || []).find((x) => x.id === k.obj); return lo ? `<div class="map-link up" style="margin-bottom:10px"><span class="lvl-badge">Measures</span><a href="${mapHref(lv.key, ent, lo)}"><b>${esc(lo.id)} ${esc(lo.name)}</b></a><span class="muted small">${esc(ent.name)} strategy map</span></div>` : ""; })()}
       <p class="muted small">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"}${k.freq ? " · Measured " + k.freq.toLowerCase() : ""} · Weight ${k.weight}% of this scorecard</p>
+      ${formulaBox(k)}
       ${up.length ? `<h3>Line of sight (contributes to)</h3><div class="cs-people">${up.map(row).join("")}${o ? `<a class="cs-person" href="strategy-map.html?o=${o.id}"><span class="lvl-badge">Objective</span><span><b>${o.id} ${esc(o.name)}</b><br><span class="muted small">${p ? p.name : ""} · owner ${esc(o.owner)}</span></span>${pill(objScore(o))}</a>` : ""}</div>` : ""}
       ${next ? `<h3 style="margin-top:14px">Cascaded to</h3>${kids.length ? `<div class="cs-people">${kids.map(row).join("")}</div>` : `<p class="muted small">Not cascaded to the ${next.name.toLowerCase()} level yet.</p>`}` : ""}
       <div class="toolbar" style="margin-top:18px"><a class="btn" href="manage.html?t=${lv.manage}&edit=${encodeURIComponent(k.id)}">✎ Edit KPI, target or history</a>${next ? `<a class="btn ghost" href="manage.html?t=${next.manage}&add=1">+ Cascade to ${next.name.toLowerCase()}</a>` : ""}</div>`;
@@ -612,7 +670,7 @@
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { applyTheme, refreshBrand, brandHtml, brandInitials, ring, YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
+  window.PMSApp = { FORMULAS, formulaOf, calcFormula, calcSteps, inferFormula, applyTheme, refreshBrand, brandHtml, brandInitials, ring, YEAR_KEYS, yearOf, activeYear, viewYear, swapYear, withYear, yearSnapshot, rollYear, showYear, syncPeriod, allKpis, orgScore, clone,
     mapEnts, LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {

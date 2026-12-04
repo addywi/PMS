@@ -8,9 +8,14 @@
   const FREQ = ["Weekly", "Monthly", "Quarterly", "Annual"].map((x) => [x, x]);
   const allK = (lvKey) => A.LV[lvKey].list().flatMap((o) => (o.kpis || []).map((k) => ({ ...k, _o: o })));
   const tag = (r) => `<span class="tag">${esc(r.id)}</span>`;
+  const FX = () => Object.entries(A.FORMULAS).map(([k, F]) => [k, `${F.name} (${F.calc})`]);
   const measure = [
     { k: "unit", label: "Unit", type: "select", options: () => UNITS },
     { k: "polarity", label: "Polarity", type: "select", options: () => POL },
+    { k: "formula", label: "KPI formula", type: "select", options: FX },
+    { k: "_fxhelp", type: "info" },
+    { k: "aLabel", label: "Input A is…" }, { k: "inA", label: "A this quarter", type: "number", blankNull: 1 },
+    { k: "bLabel", label: "Input B is…" }, { k: "inB", label: "B this quarter", type: "number", blankNull: 1 },
     { k: "target", label: "Target", type: "number" },
     { k: "actual", label: "Actual (blank if not in yet)", type: "number" },
     { k: "weight", label: "Weight (%)", type: "number" },
@@ -53,7 +58,7 @@
       rows,
       cols: [["ID", tag], [ownerLabel, (r) => `<a href="${lv.page}?${lv.param}=${encodeURIComponent(r._o.id)}">${esc(r._o.name)}</a>`], ["KPI", (r) => esc(r.name)],
         ["Supports", (r) => { const p = A.findK(r.parent); return p ? `<span class="lvl-badge">${p.lv.short}</span> ${esc(p.k.name)}` : '<span class="muted">not linked</span>'; }],
-        ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
+        ["Formula", fxCol], ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
       fields: [
         { k: "_owner", label: ownerLabel, type: "select", options: () => owners().map((o) => [o.id, o.name]) },
         { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
@@ -72,6 +77,7 @@
     };
   }
   const ach = (r) => pill(achievement(r));
+  const fxCol = (r) => { const t = A.formulaOf(r); return `<span class="fx-badge" title="${esc(A.calcSteps(t, r.unit))}">${esc(A.FORMULAS[t].name)}</span>${r.inA != null && r.inA !== "" ? ' <span class="muted small" title="Actual calculated from inputs">ƒ</span>' : ""}`; };
   const nextId = (prefix, list) => { let n = list.length + 1; while (list.some((x) => x.id === prefix + n)) n++; return prefix + n; };
 
   /* Each entity: how to list rows, which fields the form has, and how to save / delete / check dependents. */
@@ -96,7 +102,7 @@
     kpis: {
       title: "Corporate KPIs", one: "corporate KPI",
       rows: () => D.kpis,
-      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["KPI", (r) => esc(r.name)], ["Objective", (r) => r.obj], ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
+      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["KPI", (r) => esc(r.name)], ["Objective", (r) => r.obj], ["Formula", fxCol], ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
       fields: [
         { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
         { k: "obj", label: "Objective", type: "select", options: () => D.objectives.map((o) => [o.id, o.id + " " + o.name]) },
@@ -462,6 +468,7 @@
 
   function field(f, v, rec, editing) {
     const id = "f_" + f.k, req = f.req ? "required" : "";
+    if (f.type === "info") return `<div class="full fx-help" id="${id}"></div>`;
     if (f.type === "select") return `<label>${f.label}<select id="${id}">${f.options(rec).map(([o, l, own]) => `<option value="${esc(o)}" ${own ? `data-owner="${esc(own)}"` : ""} ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     if (f.type === "list") return `<label class="full">${f.label}<input id="${id}" type="text" placeholder="e.g. 100, 103, 101, 108" value="${esc((v || []).join(", "))}"></label>`;
     if (f.type === "textarea") return `<label class="full">${f.label}<textarea id="${id}" rows="3" ${req}>${esc(v ?? "")}</textarea></label>`;
@@ -473,7 +480,8 @@
 
   function openForm(row, ent = tab) {
     const E = ENT[ent], editing = !!row;
-    const rec = row ? (E.toForm ? E.toForm(row) : row) : E.blank(filter);
+    const rec = { ...(row ? (E.toForm ? E.toForm(row) : row) : E.blank(filter)) };
+    if (E.fields.some((f) => f.k === "formula") && !A.FORMULAS[rec.formula]) rec.formula = A.formulaOf(rec);
     const dlg = $("#dlg");
     dlg.innerHTML = `<form method="dialog" id="frm"><h2>${editing ? "Edit" : "Add"} ${E.one}</h2>
       <div class="form-grid">${E.fields.filter((f) => !(f.addOnly && editing)).map((f) => field(f, rec[f.k], rec, editing)).join("")}</div>
@@ -481,6 +489,22 @@
       <div class="toolbar" style="justify-content:flex-end"><button type="button" class="btn ghost" id="cancel">Cancel</button><button class="btn" type="submit">${editing ? "Save changes" : "Add " + E.one}</button></div></form>`;
     dlg.showModal();
     $("#cancel").onclick = () => dlg.close();
+    /* KPI formula: show help, hide B when the formula has none, and calculate the actual from A and B. */
+    if ($("#f_formula")) {
+      const wrap = (id) => $("#" + id).closest("label");
+      const sync = () => {
+        const t = $("#f_formula").value, F = A.FORMULAS[t], unit = $("#f_unit").value;
+        $("#f__fxhelp").innerHTML = `<div class="fx-box"><div class="fx-head"><span class="fx-badge">${esc(F.name)}</span><code class="fx-calc">${esc(A.calcSteps(t, unit))}</code></div><p class="small" style="margin:6px 0 2px"><b>Examples:</b> ${esc(F.eg)}</p><p class="small" style="margin:2px 0"><b>Use it when:</b> ${esc(F.use)}</p><p class="small muted" style="margin:0"><b>Watch out:</b> ${esc(F.watch)}</p><p class="small muted" style="margin:6px 0 0">Enter A${F.b ? " and B" : ""} to calculate the actual, or leave A blank and type the actual yourself.</p></div>`;
+        $("#f_aLabel").placeholder = F.a; $("#f_bLabel").placeholder = F.b || "";
+        ["f_bLabel", "f_inB"].forEach((id) => (wrap(id).hidden = !F.b));
+        const a = $("#f_inA").value.trim(), c = a === "" ? null : A.calcFormula(t, Number(a), Number($("#f_inB").value), unit);
+        $("#f_actual").readOnly = a !== "";
+        if (a !== "") $("#f_actual").value = c == null ? "" : c;
+        wrap("f_actual").title = a !== "" ? "Calculated from A and B" : "";
+      };
+      ["f_formula", "f_unit", "f_inA", "f_inB"].forEach((id) => $("#" + id).addEventListener("input", sync));
+      $("#f_formula").addEventListener("change", sync); sync();
+    }
     /* Keep the objective list in step with the chosen owner (only that owner's strategy-map objectives). */
     if ($("#f__owner") && $("#f_obj")) {
       const sync = (keep) => { const own = $("#f__owner").value, sel = $("#f_obj"); let ok = false;
@@ -491,15 +515,23 @@
     $("#frm").onsubmit = (ev) => {
       ev.preventDefault();
       const v = {};
-      const FF = E.fields.filter((f) => !(f.addOnly && editing));
+      const FF = E.fields.filter((f) => !(f.addOnly && editing) && f.type !== "info");
       FF.forEach((f) => {
         if (f.type === "multi") v[f.k] = [...document.querySelectorAll(`[name="f_${f.k}"]:checked`)].map((c) => c.value);
         else if (f.type === "list") { const raw = $("#f_" + f.k).value.trim(); v[f.k] = raw ? raw.split(/[,;\s]+/).filter(Boolean).map(Number) : []; }
-        else { const raw = $("#f_" + f.k).value.trim(); v[f.k] = f.type === "number" ? (raw === "" && f.k === "actual" ? null : Number(raw)) : raw; }
+        else { const raw = $("#f_" + f.k).value.trim(); v[f.k] = f.type === "number" ? (raw === "" && (f.k === "actual" || f.blankNull) ? null : Number(raw)) : raw; }
       });
       if (!editing && v.id !== undefined && E.rows().some((r) => r.id === v.id)) { $("#err").textContent = `ID ${v.id} is already used.`; return; }
       if (FF.some((f) => f.type === "list" && v[f.k].some(isNaN))) { $("#err").textContent = "History must be numbers separated by commas."; return; }
       if (FF.some((f) => f.type === "number" && v[f.k] !== null && isNaN(v[f.k]))) { $("#err").textContent = "Target, actual and weight must be numbers."; return; }
+      if (v.formula) {
+        const F = A.FORMULAS[v.formula];
+        if (!F.b) v.inB = null;
+        if (v.inA != null) {
+          if (F.b && (v.inB == null || v.inB === 0)) { $("#err").textContent = `Enter B (${v.bLabel || F.b}), and it can't be 0. Or clear A to type the actual yourself.`; return; }
+          v.actual = A.calcFormula(v.formula, v.inA, v.inB, v.unit);
+        } else v.inB = null;
+      }
       const bad = E.validate && E.validate(v, row); if (bad) { $("#err").textContent = bad; return; }
       if (v.target === 0 && v.polarity === "up") { $("#err").textContent = "Target can't be 0."; return; }
       if (v.actual === 0 && v.polarity === "down") { $("#err").textContent = "For lower-is-better KPIs, actual can't be 0."; return; }

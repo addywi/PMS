@@ -41,6 +41,20 @@ Pick the year in the top-right corner of any page. Each financial year keeps its
 
 Manage › Setup › **Financial years** adds, edits and deletes years. **Roll over** starts a new year from an existing one: it copies the organisation, objectives and KPIs, moves the targets by a percentage you choose, and clears the actuals. The sample data has FY2025 (closed), FY2026 (active) and FY2027 (planning).
 
+## KPI formulas
+
+Every scorecard KPI uses one of five basic formulas, chosen in its Manage form:
+
+| Formula | Calculation | Example |
+|---|---|---|
+| Count | A | Number of workplace accidents |
+| Percentage | A ÷ B × 100 | % of customers who are satisfied |
+| Sum / total | A | Total sales revenue invoiced |
+| Average | A ÷ B | Average revenue per sales call |
+| Ratio | A ÷ B | Revenue received ÷ revenue invoiced |
+
+Name inputs A and B for each KPI and enter them for the current quarter to have the actual calculated, or leave A blank and type the actual. The form and the KPI details panel explain when each formula fits and what to watch out for. The Excel KPI template carries the formula, the A/B names and the current-quarter A and B.
+
 ## Appearance
 
 **⚙ Manage › Setup › Appearance** sets the company name and a logo icon (shown in the top bar of every page and as the browser tab icon), the theme colour (eight presets or any custom colour), and the colours for every status: on track, at risk and off track (scores, rings, bars, charts, strategy maps and initiatives), plus active, planning and closed years. Changes apply straight away, with a live preview, and **Reset appearance to default** puts the colours back. Appearance is included in the full Excel export.

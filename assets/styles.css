@@ -468,3 +468,14 @@ input[type=color] { width: 42px; height: 30px; border: 1px solid var(--border); 
 .ap-preview .pv-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
 .ap-preview .pv-rings { display: flex; gap: 14px; align-items: center; }
 @media (max-width: 1100px) { .ap-grid { grid-template-columns: 1fr; } .ap-preview { position: static; } }
+/* KPI formulas */
+.fx-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.fx-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); margin: 10px 0; }
+.fx-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fx-calc { margin-left: auto; font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; }
+.fx-inputs { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
+.fx-inputs > span:not(.fx-op) { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-width: 110px; }
+.fx-inputs b { font-size: 18px; }
+.fx-op { font-size: 20px; font-weight: 700; color: var(--muted); padding-bottom: 8px; }
+.fx-help .fx-box { margin: 0; }
+.form-grid label[hidden] { display: none; }
