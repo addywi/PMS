@@ -59,10 +59,9 @@
   /* ---------- shell ---------- */
   const PAGES = [
     ["index.html", "Dashboard"],
-    ["balanced-scorecard.html", "Scorecard"],
     ["strategic-plan.html", "Strategic plan"],
     ["strategy-map.html", "Strategy map"],
-    ["kpis.html", "Corporate KPIs"],
+    ["kpis.html", "Corporate scorecard"],
     ["departments.html", "Departments"],
     ["individual.html", "Individuals"],
     ["org-structure.html", "Org chart"],
@@ -94,12 +93,12 @@
     const atRisk = D.kpis.map((k) => ({ k, a: achievement(k) })).filter((x) => x.a < 100).sort((a, b) => a.a - b.a).slice(0, 6);
     const depts = D.departments.map((d) => ({ d, s: deptScore(d) })).sort((a, b) => b.s - a.s);
     $("#app").innerHTML = `
-      <a class="bsc-banner" href="balanced-scorecard.html"><b>Balanced scorecard</b>
-        ${D.perspectives.map((p) => { const k = byId(D.kpis, p.headline); const a = k && achievement(k); return `<span>${esc(p.name)} ${pill(a, k ? fmt(k.actual, k.unit) + " / " + fmt(k.target, k.unit) : "–")}</span>`; }).join("")}
-        <span class="go">Open dashboard →</span></a>
+      <a class="cs-banner" href="kpis.html"><span class="cs-banner-title">Corporate scorecard</span>
+        ${["green", "amber", "red"].map((st) => `<span class="pill s-${st}">${D.kpis.filter((k) => status(achievement(k)) === st).length} ${statusLabel[st].toLowerCase()}</span>`).join("")}
+        <span class="muted small">${D.kpis.length} KPIs across ${D.objectives.length} objectives</span><span class="go">Open scorecard →</span></a>
       <div class="grid grid-4">
         <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${n1(org)}%</div>${pill(org, statusLabel[status(org)])}</div>
-        ${D.perspectives.map((p) => { const s = perspScore(p); return `<a class="card card-link" href="balanced-scorecard.html" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${n1(s)}%</div>${bar(s)}</a>`; }).join("")}
+        ${D.perspectives.map((p) => { const s = perspScore(p); return `<a class="card card-link" href="kpis.html?p=${p.id}" style="border-top:3px solid ${p.color}"><div class="stat-label">${p.name}</div><div class="stat-value">${n1(s)}%</div>${bar(s)}</a>`; }).join("")}
       </div>
       <div class="grid grid-2" style="margin-top:16px">
         <div class="card"><h2>Strategic objectives</h2>
@@ -174,30 +173,145 @@
     if (first) select(first.id); else $("#panel").innerHTML = '<p class="muted">No objectives yet. <a href="manage.html?t=objectives">Add one</a>.</p>';
   };
 
-  pages.kpis = function () {
-    $("#app").innerHTML = `<div class="card">
-      <div class="toolbar" style="margin-bottom:12px">
-        <select id="fp"><option value="">All perspectives</option>${D.perspectives.map((p) => `<option value="${p.id}">${p.name}</option>`).join("")}</select>
-        <select id="fs"><option value="">All statuses</option><option value="green">On track</option><option value="amber">At risk</option><option value="red">Off track</option></select>
-        <input id="fq" placeholder="Search KPI…" style="min-width:180px">
-        <span class="muted small" style="margin-left:auto">Weights are within each objective.</span>
+  /* ---------- corporate scorecard dashboard ---------- */
+  const hist = (k) => [...(k.history || []), k.actual];
+  const prevVal = (k) => (k.history && k.history.length ? k.history[k.history.length - 1] : null);
+  const achAt = (k, v) => (v == null ? null : achievement({ ...k, actual: v }));
+  const kpiDelta = (k) => { const pv = prevVal(k); return pv == null ? null : achievement(k) - achAt(k, pv); };
+  const quarterLabels = (n) => Array.from({ length: n }, (_, i) => { const q = nowQuarter() - (n - 1 - i), y = D.plan.start + Math.floor(q / 4); return `Q${((q % 4) + 4) % 4 + 1} ’${String(y).slice(2)}`; });
+  const prevObjScore = (o) => weighted(kpisOf(o.id), (k) => achAt(k, prevVal(k)));
+  const prevPerspScore = (p) => avg(D.objectives.filter((o) => o.p === p.id).map(prevObjScore));
+  const prevOrgScore = () => avg(D.perspectives.map(prevPerspScore));
+  const deltaHtml = (d, suffix = " pts vs last quarter") => d == null || isNaN(d) ? '<span class="cs-delta">No history</span>'
+    : `<span class="cs-delta ${d > 0.05 ? "good" : d < -0.05 ? "bad" : ""}">${d > 0.05 ? "▲" : d < -0.05 ? "▼" : "■"} ${Math.abs(d).toFixed(1)}${suffix}</span>`;
+  function ring(v, size = 120, stroke = 12) {
+    const r = (size - stroke) / 2, c = 2 * Math.PI * r, f = Math.min(1, (v || 0) / CAP), st = status(v) || "none";
+    return `<svg class="cs-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="${stroke}"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="ring-${st}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+    </svg>`;
+  }
+  function spark(k, w = 220, h = 56, big = false) {
+    const vals = hist(k), labels = quarterLabels(vals.length);
+    if (vals.length < 2) return `<div class="cs-nospark">No history yet</div>`;
+    const padX = big ? 36 : 4, padY = big ? 18 : 6, all = [...vals, k.target], min = Math.min(...all), max = Math.max(...all), span = max - min || 1;
+    const X = (i) => padX + (i * (w - padX * 2)) / (vals.length - 1), Y = (v) => h - padY - ((v - min) / span) * (h - padY * 2);
+    const pts = vals.map((v, i) => `${X(i)},${Y(v)}`).join(" "), st = status(achievement(k)) || "none";
+    const area = `${X(0)},${h - padY} ${pts} ${X(vals.length - 1)},${h - padY}`;
+    return `<svg class="cs-spark ${big ? "big" : ""}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(k.name)} over the last ${vals.length} quarters">
+      <polygon points="${area}" class="area-${st}"/>
+      <line x1="${padX}" x2="${w - padX}" y1="${Y(k.target)}" y2="${Y(k.target)}" class="target-line"/>
+      ${big ? `<text x="${w - padX + 4}" y="${Y(k.target) + 4}" class="cs-axis">Target</text>` : ""}
+      <polyline points="${pts}" class="line-${st}" fill="none" vector-effect="non-scaling-stroke"/>
+      ${vals.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="${big ? 4.5 : i === vals.length - 1 ? 3 : 0}" class="dot-${st}"><title>${labels[i]}: ${fmt(v, k.unit)}</title></circle>`).join("")}
+      ${big ? vals.map((v, i) => `<text x="${X(i)}" y="${h - 2}" text-anchor="middle" class="cs-axis">${labels[i]}</text><text x="${X(i)}" y="${Y(v) - 9}" text-anchor="middle" class="cs-val">${fmt(v, k.unit)}</text>`).join("") : ""}</svg>`;
+  }
+  function bullet(k) {
+    const a = achievement(k) || 0;
+    return `<div class="cs-bullet" title="${n1(a)}% of target"><span class="fill s-${status(a)}" style="width:${(a / CAP) * 100}%"></span><span class="mark" style="left:${(100 / CAP) * 100}%"></span></div>`;
+  }
+  function kpiCard(k) {
+    const o = byId(D.objectives, k.obj), a = achievement(k), d = kpiDelta(k), pv = prevVal(k);
+    return `<button class="cs-card st-${status(a)}" data-kpi="${k.id}">
+      <div class="cs-card-top"><span class="tag">${k.id}</span><span class="cs-obj">${esc(o ? o.name : "")}</span>${pill(a)}</div>
+      <div class="cs-card-name">${esc(k.name)}</div>
+      <div class="cs-card-nums"><span class="cs-actual">${fmt(k.actual, k.unit)}</span><span class="muted small">target ${fmt(k.target, k.unit)} ${arrow(k)}</span></div>
+      ${bullet(k)}
+      ${spark(k)}
+      <div class="cs-card-foot">${deltaHtml(d, " pts")}<span class="muted small">${pv != null ? "was " + fmt(pv, k.unit) + " · " : ""}${k.freq} · w${k.weight}%</span></div>
+    </button>`;
+  }
+  function kpiDrawer(k) {
+    const o = byId(D.objectives, k.obj), p = o && persp(o.p), a = achievement(k), dk = allDeptKpis().filter((x) => x.parent === k.id);
+    const people = D.employees.flatMap((e) => e.kpis.filter((ik) => dk.some((x) => x.id === ik.parent)).map((ik) => ({ ...ik, e })));
+    const gap = k.polarity === "down" ? k.actual - k.target : k.target - k.actual;
+    return `<div class="cs-drawer-head"><div><div class="breadcrumb">${p ? `<span style="color:${p.color}">●</span> ${p.name} › ` : ""}${o ? `<a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a>` : ""}</div>
+        <h2 style="margin:4px 0 0"><span class="tag">${k.id}</span> ${esc(k.name)}</h2></div><button class="icon-btn" id="dclose" aria-label="Close">✕</button></div>
+      <div class="cs-drawer-stats">
+        <div><span class="stat-label">Actual</span><b>${fmt(k.actual, k.unit)}</b></div>
+        <div><span class="stat-label">Target</span><b>${fmt(k.target, k.unit)}</b></div>
+        <div><span class="stat-label">Achievement</span><b>${pill(a)}</b></div>
+        <div><span class="stat-label">${gap > 0 ? "Gap to target" : "Ahead of target"}</span><b>${fmt(Math.round(Math.abs(gap) * 10) / 10, k.unit)}</b></div>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>Code</th><th>KPI</th><th>Polarity</th><th>Frequency</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th style="width:100px"></th></tr></thead><tbody id="kb"></tbody></table></div></div>`;
+      <div class="cs-drawer-chart">${spark(k, 560, 200, true)}</div>
+      <p class="muted small">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"} · Measured ${k.freq.toLowerCase()} · Weight ${k.weight}% of ${o ? o.id : "objective"} · Owner ${esc(o ? o.owner : "–")}</p>
+      <h3>Cascaded to departments</h3>
+      ${dk.length ? `<div class="table-wrap"><table class="small"><tbody>${dk.map((x) => `<tr><td><a href="departments.html?d=${x.dept.id}">${esc(x.dept.name)}</a></td><td>${esc(x.name)}</td><td class="num">${fmt(x.actual, x.unit)} / ${fmt(x.target, x.unit)}</td><td class="num">${pill(achievement(x))}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted small">Not cascaded to a department yet.</p>'}
+      ${people.length ? `<h3 style="margin-top:14px">People contributing</h3><div class="cs-people">${people.map((ik) => `<a href="individual.html?e=${ik.e.id}" class="cs-person"><span class="avatar sm">${initials(ik.e.name)}</span><span><b>${esc(ik.e.name)}</b><br><span class="muted small">${esc(ik.name)}</span></span>${pill(achievement(ik))}</a>`).join("")}</div>` : ""}
+      <div class="toolbar" style="margin-top:18px"><a class="btn" href="manage.html?t=kpis&edit=${encodeURIComponent(k.id)}">✎ Edit KPI, target or history</a><a class="btn ghost" href="manage.html?t=deptKpis&add=1">+ Cascade to a department</a></div>`;
+  }
+
+  pages.kpis = function () {
+    const VIEW = "pms-cs-view";
+    let state = { p: qs("p") || "", st: "", q: "", sort: "perspective", view: (() => { try { return localStorage.getItem(VIEW) || "cards"; } catch (e) { return "cards"; } })() };
+    const org = orgScore(), orgPrev = prevOrgScore();
+    const counts = { green: 0, amber: 0, red: 0 }; D.kpis.forEach((k) => counts[status(achievement(k))]++);
+    const mom = { up: 0, down: 0, flat: 0 }; D.kpis.forEach((k) => { const d = kpiDelta(k); mom[d == null || Math.abs(d) < 0.05 ? "flat" : d > 0 ? "up" : "down"]++; });
+    const worst = D.kpis.map((k) => ({ k, a: achievement(k) })).sort((x, y) => x.a - y.a).slice(0, 3);
+    const total = D.kpis.length || 1;
+    $("#app").innerHTML = `
+      <div class="cs-hero">
+        <div class="card cs-score">${ring(org, 132, 13)}<div class="cs-score-txt"><span class="stat-label">Corporate score</span><b>${n1(org)}%</b>${pill(org, statusLabel[status(org)] || "–")}${deltaHtml(org - orgPrev)}</div></div>
+        <div class="card"><span class="stat-label">KPI status</span>
+          <div class="cs-stack">${["green", "amber", "red"].map((st) => `<span class="s-${st}" style="flex:${counts[st]}" title="${counts[st]} ${statusLabel[st]}"></span>`).join("")}</div>
+          <div class="cs-legend">${["green", "amber", "red"].map((st) => `<button class="cs-leg" data-st="${st}"><i class="s-${st}"></i><b>${counts[st]}</b> ${statusLabel[st]}<span class="muted">${Math.round((counts[st] / total) * 100)}%</span></button>`).join("")}</div></div>
+        <div class="card"><span class="stat-label">Momentum vs last quarter</span>
+          <div class="cs-mom"><div><b class="good">▲ ${mom.up}</b><span class="muted small">improving</span></div><div><b class="bad">▼ ${mom.down}</b><span class="muted small">declining</span></div><div><b>■ ${mom.flat}</b><span class="muted small">no change</span></div></div></div>
+        <div class="card"><span class="stat-label">Needs attention</span>
+          <ul class="cs-worst">${worst.map(({ k, a }) => `<li><button data-kpi="${k.id}">${esc(k.name)}</button>${pill(a)}</li>`).join("")}</ul></div>
+      </div>
+      <div class="cs-persp">${D.perspectives.map((p) => { const sc = perspScore(p); return `<button class="card cs-pcard" data-p="${p.id}" style="--pc:${p.color}">
+        ${ring(sc, 64, 8)}<div><span class="cs-pname">${esc(p.name)}</span><b>${n1(sc)}%</b>${deltaHtml(sc - prevPerspScore(p), " pts")}
+        <span class="muted small">${D.objectives.filter((o) => o.p === p.id).length} objectives · ${D.kpis.filter((k) => byId(D.objectives, k.obj)?.p === p.id).length} KPIs</span></div></button>`; }).join("")}</div>
+      <div class="card cs-controls">
+        <div class="seg" id="fp"><button data-v="">All</button>${D.perspectives.map((p) => `<button data-v="${p.id}">${esc(p.name)}</button>`).join("")}</div>
+        <div class="seg" id="fs"><button data-v="">Any status</button>${["green", "amber", "red"].map((st) => `<button data-v="${st}"><i class="dot s-${st}"></i>${statusLabel[st]}</button>`).join("")}</div>
+        <input id="fq" type="search" placeholder="Search KPIs…">
+        <select id="fsort" aria-label="Sort"><option value="perspective">Group by perspective</option><option value="worst">Lowest achievement first</option><option value="best">Highest achievement first</option><option value="trend">Biggest decline first</option></select>
+        <div class="seg" id="fview"><button data-v="cards">▦ Cards</button><button data-v="table">☰ Table</button></div>
+        <a class="btn" href="manage.html?t=kpis&add=1">+ Add KPI</a>
+      </div>
+      <div id="cs-list"></div>
+      <div class="cs-scrim" id="scrim" hidden></div><aside class="cs-drawer" id="drawer" aria-hidden="true"></aside>`;
+
+    const match = (k) => { const o = byId(D.objectives, k.obj); return (!state.p || o?.p === state.p) && (!state.st || status(achievement(k)) === state.st) && (!state.q || (k.name + " " + k.id + " " + (o?.name || "")).toLowerCase().includes(state.q)); };
     const draw = () => {
-      const fp = $("#fp").value, fs = $("#fs").value, fq = $("#fq").value.toLowerCase();
+      ["fp", "fs", "fview"].forEach((id) => document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === state[{ fp: "p", fs: "st", fview: "view" }[id]])));
+      document.querySelectorAll(".cs-pcard").forEach((b) => b.classList.toggle("on", b.dataset.p === state.p));
+      const list = D.kpis.filter(match);
       let html = "";
-      D.perspectives.filter((p) => !fp || p.id === fp).forEach((p) => {
-        D.objectives.filter((o) => o.p === p.id).forEach((o) => {
-          const rows = kpisOf(o.id).filter((k) => (!fs || status(achievement(k)) === fs) && (!fq || k.name.toLowerCase().includes(fq)));
-          if (!rows.length) return;
-          html += `<tr class="group"><td colspan="7"><span style="color:${p.color}">●</span> ${p.name} › <span class="tag">${o.id}</span> ${esc(o.name)}</td><td class="num" colspan="2">${pill(objScore(o))}</td></tr>`;
-          html += rows.map((k) => { const a = achievement(k); return `<tr><td><span class="tag">${k.id}</span></td><td>${esc(k.name)}</td><td class="muted">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"}</td><td class="muted">${k.freq}</td><td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td>${bar(a)}</td></tr>`; }).join("");
+      if (!list.length) html = `<div class="card muted">No KPIs match these filters.</div>`;
+      else if (state.view === "table") {
+        const sorted = sortList(list);
+        html = `<div class="card"><div class="table-wrap"><table class="cs-table"><thead><tr><th>KPI</th><th>Objective</th><th class="num">Target</th><th class="num">Actual</th><th style="width:140px">Achievement</th><th>Last 5 quarters</th><th>Trend</th><th class="num">Weight</th></tr></thead><tbody>
+          ${sorted.map((k) => { const a = achievement(k), o = byId(D.objectives, k.obj); return `<tr data-kpi="${k.id}" class="clickable"><td><span class="tag">${k.id}</span> <b>${esc(k.name)}</b> <span class="muted small">${arrow(k)}</span></td><td class="muted small">${o ? o.id + " " + esc(o.name) : ""}</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num"><b>${fmt(k.actual, k.unit)}</b></td><td><div style="display:flex;gap:8px;align-items:center">${pill(a)}${bullet(k)}</div></td><td style="width:130px">${spark(k, 120, 30)}</td><td>${deltaHtml(kpiDelta(k), " pts")}</td><td class="num">${k.weight}%</td></tr>`; }).join("")}
+        </tbody></table></div></div>`;
+      } else if (state.sort === "perspective") {
+        D.perspectives.forEach((p) => {
+          const ks = list.filter((k) => byId(D.objectives, k.obj)?.p === p.id);
+          if (!ks.length) return;
+          html += `<section class="cs-group" style="--pc:${p.color}"><h2 class="cs-group-title"><span class="cs-swatch"></span>${esc(p.name)} ${pill(perspScore(p))}
+            <span class="cs-objchips">${D.objectives.filter((o) => o.p === p.id).map((o) => `<a href="strategy-map.html?o=${o.id}" class="cs-objchip" title="${esc(o.owner)}"><span class="tag">${o.id}</span> ${esc(o.name)} ${pill(objScore(o))}</a>`).join("")}</span></h2>
+            <div class="cs-grid">${ks.map(kpiCard).join("")}</div></section>`;
         });
-      });
-      $("#kb").innerHTML = html || `<tr><td colspan="9" class="muted">No KPIs match.</td></tr>`;
+      } else html = `<div class="cs-grid">${sortList(list).map(kpiCard).join("")}</div>`;
+      $("#cs-list").innerHTML = html;
+      document.querySelectorAll("[data-kpi]").forEach((el) => (el.onclick = () => openDrawer(el.dataset.kpi)));
     };
-    ["fp", "fs", "fq"].forEach((id) => ($("#" + id).oninput = draw));
+    const sortList = (l) => [...l].sort((a, b) => state.sort === "best" ? achievement(b) - achievement(a) : state.sort === "trend" ? (kpiDelta(a) ?? 0) - (kpiDelta(b) ?? 0) : state.sort === "worst" ? achievement(a) - achievement(b) : 0);
+    const openDrawer = (id) => { const k = byId(D.kpis, id); if (!k) return; const d = $("#drawer"); d.innerHTML = kpiDrawer(k); d.classList.add("open"); d.setAttribute("aria-hidden", "false"); $("#scrim").hidden = false; $("#dclose").onclick = closeDrawer; $("#dclose").focus(); history.replaceState(null, "", "?k=" + id + (state.p ? "&p=" + state.p : "")); };
+    const closeDrawer = () => { $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#scrim").hidden = true; history.replaceState(null, "", state.p ? "?p=" + state.p : location.pathname.split("/").pop()); };
+    $("#scrim").onclick = closeDrawer;
+    document.addEventListener("keydown", (e) => e.key === "Escape" && closeDrawer());
+    const seg = (id, key, after) => document.querySelectorAll(`#${id} button`).forEach((b) => (b.onclick = () => { state[key] = b.dataset.v; after && after(); draw(); }));
+    seg("fp", "p"); seg("fs", "st"); seg("fview", "view", () => { try { localStorage.setItem(VIEW, state.view); } catch (e) {} });
+    document.querySelectorAll(".cs-pcard").forEach((b) => (b.onclick = () => { state.p = state.p === b.dataset.p ? "" : b.dataset.p; draw(); }));
+    document.querySelectorAll(".cs-leg").forEach((b) => (b.onclick = () => { state.st = state.st === b.dataset.st ? "" : b.dataset.st; draw(); }));
+    $("#fq").oninput = (e) => { state.q = e.target.value.toLowerCase(); draw(); };
+    $("#fsort").onchange = (e) => { state.sort = e.target.value; draw(); };
     draw();
+    document.querySelectorAll(".cs-worst [data-kpi]").forEach((el) => (el.onclick = () => openDrawer(el.dataset.kpi)));
+    if (qs("k")) openDrawer(qs("k"));
   };
 
   pages.departments = function () {
@@ -282,71 +396,6 @@
         </div>
       </div>`;
     $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
-  };
-
-  /* ---------- balanced scorecard dashboard ---------- */
-  const series = (k) => (k ? [...(k.history || []), k.actual] : []);
-  const qLabels = (n) => { const now = nowQuarter(), out = []; for (let i = n - 1; i >= 0; i--) { const q = now - i, y = D.plan.start + Math.floor(q / 4), qq = ((q % 4) + 4) % 4 + 1; out.push(`Q${qq} ${String(y + (q < 0 ? -1 : 0)).slice(2)}`); } return out; };
-  function lineChart(vals, labels, w = 520, h = 110) {
-    if (vals.length < 2) return '<p class="bsc-empty">Not enough history yet</p>';
-    const pad = 10, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
-    const pts = vals.map((v, i) => [pad + (i * (w - 2 * pad)) / (vals.length - 1), h - pad - ((v - min) / span) * (h - 2 * pad)]);
-    return `<svg class="bsc-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Trend over ${vals.length} quarters">
-      <polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
-      ${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" fill="currentColor"><title>${labels[i]}: ${vals[i]}</title></circle>`).join("")}</svg>`;
-  }
-  function barChart(vals, labels, w = 320, h = 110) {
-    if (!vals.length) return '<p class="bsc-empty">Not enough history yet</p>';
-    const max = Math.max(...vals.map(Math.abs), 1), zero = h * 0.72, bw = w / vals.length;
-    return `<svg class="bsc-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Quarter-on-quarter growth">
-      ${vals.map((v, i) => { const bh = (Math.abs(v) / max) * (v >= 0 ? zero - 4 : h - zero - 4); const neg = v < 0;
-        return `<rect x="${i * bw + bw * 0.15}" y="${neg ? zero : zero - bh}" width="${bw * 0.7}" height="${Math.max(bh, 3)}" class="${neg ? "neg" : "pos"}"><title>${labels[i]}: ${v > 0 ? "+" : ""}${v.toFixed(1)}%</title></rect>`; }).join("")}
-      <line x1="0" x2="${w}" y1="${zero}" y2="${zero}" stroke="currentColor" stroke-opacity=".3"/></svg>`;
-  }
-  const pct = (a, b) => (b ? ((a - b) / Math.abs(b)) * 100 : 0);
-  const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1).replace(/\.0$/, "") + "%";
-
-  pages.bsc = function () {
-    const headline = (p) => byId(D.kpis, p.headline) || D.kpis.find((k) => byId(D.objectives, k.obj)?.p === p.id);
-    const rows = D.perspectives.map((p) => {
-      const k = headline(p), a = k && achievement(k), h = series(k), prev = h[h.length - 2];
-      let trend = "flat";
-      if (k && prev != null && prev !== k.actual) trend = (k.actual > prev) === (k.polarity !== "down") ? "up" : "down";
-      const opts = D.kpis.filter((x) => byId(D.objectives, x.obj)?.p === p.id);
-      return `<div class="bsc-row">
-        <div class="bsc-label"><span>${esc(p.name)}</span>
-          <select class="bsc-pick" data-p="${p.id}" aria-label="Measure for ${esc(p.name)}">${opts.map((x) => `<option value="${x.id}" ${k && x.id === k.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-        <div class="bsc-box">${k ? fmt(k.target, k.unit) : "–"}</div>
-        <div class="bsc-box st-${status(a)}" title="${a != null ? n1(a) + "% of target" : ""}">${k ? fmt(k.actual, k.unit) : "–"}</div>
-        <div class="bsc-trend t-${trend}" title="${trend === "flat" ? "No change" : trend === "up" ? "Improving vs last quarter" : "Worse than last quarter"}">${trend === "flat" ? "→" : trend === "up" ? "↑" : "↓"}</div>
-      </div>`;
-    }).join("");
-    const cfg = D.bsc || {}, rev = byId(D.kpis, cfg.revenue) || D.kpis.find((k) => k.unit === "$M"), rs = series(rev);
-    const growth = rs.slice(1).map((v, i) => pct(v, rs[i]));
-    const yoy = rs.length >= 5 ? pct(rs[rs.length - 1], rs[rs.length - 5]) : growth.reduce((a, b) => a + b, 0);
-    const csat = byId(D.kpis, cfg.satisfaction) || byId(D.kpis, headline(byId(D.perspectives, "CUS") || {})?.id), cs = series(csat);
-    const csChange = cs.length > 1 ? pct(cs[cs.length - 1], cs[cs.length - 2]) : 0;
-    const money = (k) => (k.unit === "$M" ? "$" + Math.round(k.actual * 1e6).toLocaleString() : fmt(k.actual, k.unit));
-    $("#app").innerHTML = `<div class="bsc">
-      <section class="bsc-panel bsc-main">
-        <h2 class="bsc-title">Balanced scorecard</h2>
-        <div class="bsc-head"><span></span><span>target</span><span>current</span><span>trend</span></div>
-        ${rows}
-        <div class="bsc-legend"><span><i class="st-green"></i>meets or exceeds target</span><span><i class="st-amber"></i>within 10% of reaching target</span><span><i class="st-red"></i>more than 10% below target</span></div>
-      </section>
-      <div class="bsc-side">
-        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">${rev && rev.name !== "Revenue" ? esc(rev.name) : "Revenue"}</h3>
-          <div class="bsc-big">${rev ? money(rev) : "–"}</div><div class="bsc-sub">${rev ? "This quarter · target " + fmt(rev.target, rev.unit) : ""}</div>
-          <div class="bsc-line">${lineChart(rs, qLabels(rs.length))}</div></section>
-        <section class="bsc-panel bsc-tile bsc-split"><h3 class="bsc-title">Sales growth</h3>
-          <div class="bsc-split-body"><div class="bsc-bars">${barChart(growth, qLabels(growth.length))}</div>
-          <div><div class="bsc-big ${yoy < 0 ? "neg" : ""}">${signed(yoy)}</div><div class="bsc-sub">vs same quarter last year</div></div></div></section>
-        <section class="bsc-panel bsc-tile"><h3 class="bsc-title">Customer satisfaction</h3>
-          <div class="bsc-big ${csChange < 0 ? "neg" : ""}">${signed(csChange)}</div><div class="bsc-sub">${csat ? `${esc(csat.name)} ${fmt(csat.actual, csat.unit)}, vs last quarter` : ""}</div>
-          <div class="bsc-line amber">${lineChart(cs, qLabels(cs.length))}</div></section>
-      </div></div>
-      <p class="muted small" style="margin-top:12px">Pick the measure shown for each perspective from the menu under its name. Trend compares this quarter with last quarter. <a href="manage.html?t=scorecard">✎ Edit scorecard settings and KPI history</a> · <a href="kpis.html">See all corporate KPIs →</a></p>`;
-    document.querySelectorAll(".bsc-pick").forEach((sel) => (sel.onchange = () => { byId(D.perspectives, sel.dataset.p).headline = sel.value; save(); pages.bsc(); }));
   };
 
   /* ---------- strategic plan ---------- */

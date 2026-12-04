@@ -119,30 +119,6 @@
   };
   const quarters = () => { const o = []; for (let y = D.plan.start; y <= D.plan.end; y++) for (let q = 1; q <= 4; q++) o.push([`${y}-Q${q}`, `${y} Q${q}`]); return o; };
   Object.assign(ENT, {
-    scorecard: {
-      title: "Balanced scorecard perspectives", one: "perspective", noAdd: 1, noDelete: 1,
-      rows: () => D.perspectives,
-      cols: [["Perspective", (r) => `<b style="color:${r.color}">${esc(r.name)}</b>`], ["Headline measure", (r) => esc(byId(D.kpis, r.headline)?.name || "–")],
-        ["Target", (r) => { const k = byId(D.kpis, r.headline); return k ? fmt(k.target, k.unit) : "–"; }, 1], ["Current", (r) => { const k = byId(D.kpis, r.headline); return k ? pill(achievement(k), fmt(k.actual, k.unit)) : "–"; }, 1],
-        ["History", (r) => { const k = byId(D.kpis, r.headline); return k?.history?.length ? k.history.join(", ") : '<span class="muted">none</span>'; }]],
-      fields: [
-        { k: "name", label: "Perspective name", req: 1 },
-        { k: "headline", label: "Headline measure on the dashboard", type: "select", options: (r) => D.kpis.filter((k) => byId(D.objectives, k.obj)?.p === r.id).map((k) => [k.id, k.id + " " + k.name]) }
-      ],
-      key: (r) => r.id,
-      update: (r, v) => Object.assign(byId(D.perspectives, r.id), v),
-      note: () => `Side tiles: <b>${esc(byId(D.kpis, D.bsc?.revenue)?.name || "–")}</b> and <b>${esc(byId(D.kpis, D.bsc?.satisfaction)?.name || "–")}</b> · <button class="icon-btn" id="tiles">✎ Change tiles</button> · Edit a KPI's quarterly history on the <a href="?t=kpis">Corporate KPIs</a> tab.`
-    },
-    tiles: {
-      hidden: 1, title: "Dashboard tiles", one: "dashboard tiles", noAdd: 1, noDelete: 1,
-      rows: () => [{ id: "TILES", ...(D.bsc || {}) }], cols: [],
-      fields: [
-        { k: "revenue", label: "Revenue / sales growth tile", type: "select", options: () => D.kpis.map((k) => [k.id, k.id + " " + k.name]) },
-        { k: "satisfaction", label: "Customer satisfaction tile", type: "select", options: () => D.kpis.map((k) => [k.id, k.id + " " + k.name]) }
-      ],
-      key: (r) => r.id,
-      update: (r, v) => { D.bsc = { ...(D.bsc || {}), ...v }; }
-    },
     plan: {
       title: "Plan statement", one: "plan statement", noAdd: 1, noDelete: 1,
       rows: () => [{ id: "PLAN", ...D.plan, vision: D.vision }],
@@ -207,7 +183,7 @@
       validate: (v) => (A.qIndex(v.end) < A.qIndex(v.start) ? "End must be after start." : v.progress < 0 || v.progress > 100 ? "Progress must be 0–100." : "")
     }
   });
-  const TABS = [["scorecard", "Scorecard"], ["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
+  const TABS = [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
 
   let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
@@ -230,7 +206,6 @@
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
       ${E.noAdd ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
     $("#note").innerHTML = E.note ? E.note() : "";
-    if ($("#tiles")) $("#tiles").onclick = () => openForm(ENT.tiles.rows()[0], "tiles");
     $("#list").innerHTML = `<table><thead><tr>${E.cols.map(([h, , n]) => `<th class="${n ? "num" : ""}">${h}</th>`).join("")}<th class="num">Actions</th></tr></thead><tbody>
       ${rows.map((r) => `<tr>${E.cols.map(([, f, n]) => `<td class="${n ? "num" : ""}">${f(r)}</td>`).join("")}
         <td class="num"><div class="row-actions"><button class="icon-btn" data-edit="${esc(E.key(r))}" title="Edit">✎ Edit</button>${E.noDelete ? "" : `<button class="icon-btn danger" data-del="${esc(E.key(r))}" title="Delete">🗑 Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="${E.cols.length + 1}" class="muted">Nothing here yet. Use “+ Add ${E.one}”.</td></tr>`}
