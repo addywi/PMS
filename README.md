@@ -6,17 +6,29 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 
 ## Pages
 
-| Level | Page | What it shows |
+| Area | Page | What it shows |
 |---|---|---|
-| 0 · Strategy | `strategic-plan.html` | Strategic plan: vision, mission, values, strategic themes, goals (each linked to strategy map objectives and scored from them) and an initiative roadmap with budget, progress and schedule status |
-| Organisation | `index.html` | Organisation and perspective scores, objective status, department ranking, KPIs needing attention |
-| 1 · Corporate | `strategy-map.html` | Objectives in four perspectives (Financial, Customer, Internal Process, Learning & Growth) with cause-and-effect arrows. Click an objective for its KPIs and the departments it cascades to |
-| 2 · Corporate KPIs | `kpis.html` | Corporate scorecard dashboard: corporate score ring with change vs last quarter, KPI status mix, momentum (improving / declining) and KPIs needing attention; perspective cards; KPI cards with actual vs target bullet bar and 5-quarter sparkline, or a table view. Filter by perspective, status or text and sort by achievement or trend. Click a KPI for a details panel with a full trend chart, the departments and people it cascades to, and edit links |
-| 3 · Department | `departments.html?d=SAL` | Department scorecard, each KPI linked to the corporate KPI and objective it supports, plus the team's results |
-| 4 · Individual | `individual.html?e=E214` | Personal KPIs with line of sight to strategy (70%), competency ratings (30%), overall rating, review cycle and comments |
-| Organisation | `org-structure.html` | Org chart: CEO → divisions → departments → team members, each box coloured by its score and linking to its scorecard |
-| Administration | `manage.html` | Add, edit and delete the plan statement, values, themes, goals, initiatives, objectives, corporate KPIs, departments, department KPIs, people and individual KPIs. Also export, import and reset the data |
-| Alignment | `cascade.html` | Collapsible tree: perspective → objective → corporate KPI → department KPI → individual KPI |
+| Overview | `index.html` | Organisation and perspective scores, objective status, ranking of every director, department and unit scorecard, KPIs needing attention |
+| Strategy | `strategic-plan.html` | Vision, mission, values, strategic themes and goals (scored from linked objectives), initiative roadmap |
+| Strategy | `strategy-map.html` | Objectives in the four Balanced Scorecard perspectives with cause-and-effect arrows; click one for its KPIs and the directors they cascade to |
+| Scorecard 1 | `kpis.html` | **Corporate scorecard** |
+| Scorecard 2 | `directors.html?d=DCOM` | **Director scorecard** (one per directorate) |
+| Scorecard 3 | `departments.html?d=SAL` | **Department / division scorecard** |
+| Scorecard 4 | `units.html?u=U-KA` | **Unit scorecard** |
+| Scorecard 5 | `individual.html?e=E214` | **Individual scorecard**, plus competencies (30%), overall rating, review cycle and comments |
+| Organisation | `org-structure.html` | Org chart across the five levels: CEO, directors, departments, units, people, each box coloured by its score |
+| Alignment | `cascade.html` | Tree from perspective and objective down through every KPI level to individual KPIs |
+| Administration | `manage.html` | Add, edit and delete the plan, objectives, directorates, departments, units, people and the KPIs of every level |
+
+All five scorecards share one design (`scorecardPage` in `assets/app.js`): score ring with change vs last quarter, KPI status mix, momentum, KPIs needing attention, perspective cards, KPI cards with a target bullet bar and five-quarter sparkline (or a table), filters and sorting, a details panel per KPI with full trend chart, **line of sight** up to the strategy-map objective and what it **cascades to** on the next level, and cards linking to the scorecards one level down. A level switcher sits at the top right and under **Scorecards ▾** in the menu.
+
+## The cascade
+
+```
+Strategic plan goal → Objective → Corporate KPI → Director KPI → Department KPI → Unit KPI → Individual KPI
+```
+
+Every KPI below corporate has a `parent` pointing to a KPI one level up (individuals in no unit, like department heads, can point straight at a department KPI). A KPI's perspective comes from the objective at the top of its chain.
 
 ## Scoring rules used in the mockup
 
@@ -32,8 +44,9 @@ No build step and no dependencies: open `index.html` in a browser, or turn on Gi
 ## Files
 
 ```
-index.html, strategic-plan.html, strategy-map.html, kpis.html, departments.html, individual.html, org-structure.html, cascade.html
-assets/data.js    sample data: perspectives, objectives, KPIs, departments, employees
+index.html, strategic-plan.html, strategy-map.html, kpis.html, directors.html, departments.html,
+units.html, individual.html, org-structure.html, cascade.html, manage.html
+assets/data.js    sample data: plan, objectives, corporate KPIs, directorates, departments, units, people
 assets/app.js     scoring helpers and page renderers (incl. strategic plan)
 assets/admin.js   Manage page (add / edit / delete forms)
 assets/styles.css styles (light and dark mode)
@@ -41,11 +54,11 @@ assets/styles.css styles (light and dark mode)
 
 ## Adding, editing and deleting
 
-Use **⚙ Manage** in the top menu. Each level of the cascade has its own tab with **+ Add**, **✎ Edit** and **🗑 Delete**. The department and individual scorecards also have quick edit buttons.
+Use **⚙ Manage** in the top menu. Each level of the cascade has its own tab with **+ Add**, **✎ Edit** and **🗑 Delete**. Every scorecard page also has edit buttons, and each KPI details panel links straight to its edit form.
 
 - Changes are saved in your browser (localStorage) and every page updates straight away. The footer shows when you're looking at edited data.
 - You can't delete an item that other items still link to (for example, an objective that has KPIs). The dialog lists what to move or delete first, so the cascade never breaks.
 - IDs are fixed once created because other levels point to them.
 - **Export JSON** downloads your data, **Import JSON** loads it back, and **Reset to sample data** clears your edits.
 
-All sample numbers come from `assets/data.js`. Edit it to try your own objectives, KPIs, departments and people; every page recalculates. Each department KPI has a `parent` (corporate KPI id) and each individual KPI a `parent` (department KPI id), which is what builds the cascade.
+All sample numbers come from `assets/data.js`. Edit it to try your own objectives, KPIs, departments and people; every page recalculates. Each KPI's `parent` builds the cascade (see above).

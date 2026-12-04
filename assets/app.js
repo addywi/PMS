@@ -1,7 +1,7 @@
 /* PMS mockup – shared helpers and page renderers (no dependencies). */
 (function () {
   /* Edits made on the Manage page are kept in this browser and override data.js. */
-  const STORE = "pms-data-v1";
+  const STORE = "pms-data-v2"; /* bumped when the data shape changes */
   const DEFAULTS = JSON.parse(JSON.stringify(window.PMS));
   try { const saved = localStorage.getItem(STORE); if (saved) Object.assign(window.PMS, JSON.parse(saved)); } catch (e) { /* storage unavailable */ }
   const D = window.PMS;
@@ -50,8 +50,6 @@
   const rating = (v) => (v == null ? [0, "Not rated"] : v >= 110 ? [5, "Outstanding"] : v >= 100 ? [4, "Exceeds"] : v >= 90 ? [3, "Meets"] : v >= 75 ? [2, "Partially meets"] : [1, "Below"]);
 
   const byId = (arr, id) => arr.find((x) => x.id === id);
-  const allDeptKpis = () => D.departments.flatMap((d) => d.kpis.map((k) => ({ ...k, dept: d })));
-  const findDeptKpi = (id) => allDeptKpis().find((k) => k.id === id);
   const persp = (id) => byId(D.perspectives, id);
   const initials = (n) => n.split(" ").map((x) => x[0]).join("").slice(0, 2);
   const qs = (k) => new URLSearchParams(location.search).get(k);
@@ -61,9 +59,7 @@
     ["index.html", "Dashboard"],
     ["strategic-plan.html", "Strategic plan"],
     ["strategy-map.html", "Strategy map"],
-    ["kpis.html", "Corporate scorecard"],
-    ["departments.html", "Departments"],
-    ["individual.html", "Individuals"],
+    ["Scorecards", [["kpis.html", "Corporate"], ["directors.html", "Director"], ["departments.html", "Department / division"], ["units.html", "Unit"], ["individual.html", "Individual"]]],
     ["org-structure.html", "Org chart"],
     ["cascade.html", "Cascade"],
     ["manage.html", "⚙ Manage"]
@@ -74,9 +70,12 @@
     header.className = "topbar";
     header.innerHTML = `<div class="topbar-inner">
       <a class="brand" href="index.html"><span class="brand-mark">PM</span>${esc(D.company)} PMS</a>
-      <nav class="nav">${PAGES.map(([h, t]) => `<a href="${h}" class="${h === here ? "active" : ""}">${t}</a>`).join("")}</nav>
+      <nav class="nav">${PAGES.map(([h, t]) => Array.isArray(t)
+        ? `<details class="nav-menu"><summary class="${t.some(([x]) => x === here) ? "active" : ""}">${h} ▾</summary><div class="nav-pop">${t.map(([x, l], i) => `<a href="${x}" class="${x === here ? "active" : ""}"><span class="lvl-n">${i + 1}</span>${l}</a>`).join("")}</div></details>`
+        : `<a href="${h}" class="${h === here ? "active" : ""}">${t}</a>`).join("")}</nav>
       <span class="period">${esc(D.period)}</span></div>`;
     document.body.prepend(header);
+    document.addEventListener("click", (e) => document.querySelectorAll(".nav-menu[open]").forEach((m) => !m.contains(e.target) && m.removeAttribute("open")));
     const f = document.createElement("footer");
     f.innerHTML = (isEdited() ? 'Showing your edited data, saved in this browser · <a href="manage.html">Manage</a><br>' : "Static mockup with sample data · ") + "Scores: achievement capped at 120%, green ≥100%, amber ≥90%, red <90%.";
     document.body.append(f);
@@ -91,7 +90,7 @@
     const counts = { green: 0, amber: 0, red: 0 };
     objs.forEach((x) => counts[status(x.s)]++);
     const atRisk = D.kpis.map((k) => ({ k, a: achievement(k) })).filter((x) => x.a < 100).sort((a, b) => a.a - b.a).slice(0, 6);
-    const depts = D.departments.map((d) => ({ d, s: deptScore(d) })).sort((a, b) => b.s - a.s);
+    const rankRows = ["director", "department", "unit"].flatMap((key) => LV[key].list().map((x) => ({ lv: LV[key], x, s: entScore(x) })).sort((a, b) => b.s - a.s));
     $("#app").innerHTML = `
       <a class="cs-banner" href="kpis.html"><span class="cs-banner-title">Corporate scorecard</span>
         ${["green", "amber", "red"].map((st) => `<span class="pill s-${st}">${D.kpis.filter((k) => status(achievement(k)) === st).length} ${statusLabel[st].toLowerCase()}</span>`).join("")}
@@ -107,8 +106,8 @@
           ${objs.map(({ o, s }) => `<tr><td><span class="tag">${o.id}</span> ${esc(o.name)}</td><td class="muted">${o.owner}</td><td class="num">${pill(s)}</td><td>${bar(s)}</td></tr>`).join("")}
           </tbody></table></div></div>
         <div class="stack">
-          <div class="card"><h2>Department ranking</h2><div class="table-wrap"><table><thead><tr><th>Department</th><th>Head</th><th class="num">Score</th></tr></thead><tbody>
-            ${depts.map(({ d, s }) => `<tr><td><a href="departments.html?d=${d.id}">${esc(d.name)}</a></td><td class="muted">${esc(d.head)}</td><td class="num">${pill(s)}</td></tr>`).join("")}
+          <div class="card"><h2>Scorecard ranking</h2><div class="table-wrap"><table><thead><tr><th>Scorecard</th><th>Level</th><th>Led by</th><th class="num">Score</th></tr></thead><tbody>
+            ${rankRows.map(({ lv, x, s }) => `<tr><td><a href="${entHref(lv, x)}">${esc(x.name)}</a></td><td><span class="lvl-badge">${lv.short}</span></td><td class="muted">${esc(lv.head(x))}</td><td class="num">${pill(s)}</td></tr>`).join("")}
           </tbody></table></div></div>
           <div class="card"><h2>KPIs needing attention</h2><div class="table-wrap"><table><thead><tr><th>KPI</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Ach.</th></tr></thead><tbody>
             ${atRisk.map(({ k, a }) => `<tr><td>${esc(k.name)} <span class="muted small">${arrow(k)}</span></td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td></tr>`).join("")}
@@ -155,15 +154,15 @@
       document.querySelectorAll(".obj").forEach((el) => el.classList.toggle("selected", el.dataset.id === id));
       const o = byId(D.objectives, id), p = persp(o.p), s = objScore(o);
       const ks = kpisOf(id);
-      const depts = allDeptKpis().filter((dk) => ks.some((k) => k.id === dk.parent));
+      const kids = ks.flatMap((k) => childrenOf(k.id));
       $("#panel").innerHTML = `<div class="breadcrumb">${p.name}</div><h2><span class="tag">${o.id}</span> ${esc(o.name)}</h2>
         <p class="muted small">Owner: ${o.owner} · Score ${pill(s)}</p>
         ${(D.goals || []).filter((g) => g.objectives.includes(o.id)).map((g) => `<p class="small" style="margin:0 0 6px">Delivers plan goal <a href="strategic-plan.html#${g.id}"><span class="tag">${g.id}</span> ${esc(g.name)}</a></p>`).join("")}
         <h3>Corporate KPIs</h3>
         ${ks.map((k) => { const a = achievement(k); return `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k.name)} <span class="muted small">${arrow(k)} · w${k.weight}%</span></span>${pill(a)}</div>
           <div class="muted small">Target ${fmt(k.target, k.unit)} · Actual ${fmt(k.actual, k.unit)} · ${k.freq}</div>${bar(a)}</div>`; }).join("")}
-        <h3 style="margin-top:16px">Cascaded to departments</h3>
-        ${depts.length ? depts.map((dk) => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><span><a href="departments.html?d=${dk.dept.id}">${esc(dk.dept.name)}</a>: ${esc(dk.name)}</span>${pill(achievement(dk))}</div>`).join("") : '<p class="muted small">Not cascaded yet.</p>'}
+        <h3 style="margin-top:16px">Cascaded to directors</h3>
+        ${kids.length ? kids.map((x) => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><span><a href="${entHref(x.lv, x.ent)}">${esc(x.ent.name)}</a>: ${esc(x.k.name)}</span>${pill(achievement(x.k))}</div>`).join("") : '<p class="muted small">Not cascaded yet.</p>'}
         <p class="small" style="margin-top:16px"><a href="cascade.html?o=${o.id}">View full cascade →</a></p>`;
       drawLinks();
     };
@@ -173,7 +172,43 @@
     if (first) select(first.id); else $("#panel").innerHTML = '<p class="muted">No objectives yet. <a href="manage.html?t=objectives">Add one</a>.</p>';
   };
 
-  /* ---------- corporate scorecard dashboard ---------- */
+  /* ---------- levels & cascade ---------- */
+  const LEVELS = [
+    { key: "corporate", name: "Corporate", short: "Corporate", page: "kpis.html", param: "", manage: "kpis", list: () => [{ id: "CORP", name: D.company, head: D.ceo.name, title: D.ceo.title, kpis: D.kpis }], head: (x) => x.head, role: () => D.ceo.title },
+    { key: "director", name: "Director", short: "Director", page: "directors.html", param: "d", manage: "dirKpis", list: () => D.directorates || [], head: (x) => x.director, role: (x) => x.title || "Director" },
+    { key: "department", name: "Department / division", short: "Department", page: "departments.html", param: "d", manage: "deptKpis", list: () => D.departments || [], head: (x) => x.head, role: () => "Head of department" },
+    { key: "unit", name: "Unit", short: "Unit", page: "units.html", param: "u", manage: "unitKpis", list: () => D.units || [], head: (x) => x.head, role: () => "Unit head" },
+    { key: "individual", name: "Individual", short: "Individual", page: "individual.html", param: "e", manage: "indKpis", list: () => D.employees || [], head: (x) => x.name, role: (x) => x.title }
+  ];
+  const LV = Object.fromEntries(LEVELS.map((l, i) => [l.key, { ...l, i }]));
+  const entHref = (lv, ent) => (lv.param ? `${lv.page}?${lv.param}=${encodeURIComponent(ent.id)}` : lv.page);
+  const allKpis = () => LEVELS.flatMap((lv) => lv.list().flatMap((ent) => (ent.kpis || []).map((k) => ({ k, lv: LV[lv.key], ent }))));
+  const findK = (id) => allKpis().find((x) => x.k.id === id);
+  const childrenOf = (id) => allKpis().filter((x) => x.k.parent === id);
+  function chain(k) { const out = []; let cur = k, n = 0; while (cur && cur.parent && n++ < 12) { const f = findK(cur.parent); if (!f) break; out.push(f); cur = f.k; } return out; }
+  function objOf(k) { if (k.obj) return byId(D.objectives, k.obj); const top = chain(k).pop(); return top && top.k.obj ? byId(D.objectives, top.k.obj) : null; }
+  const perspOf = (k) => { const o = objOf(k); return o ? persp(o.p) : null; };
+  const entScore = (ent) => weighted(ent.kpis || [], achievement);
+  const directorateOf = (dept) => byId(D.directorates || [], dept && dept.directorate);
+  const unitOf = (e) => byId(D.units || [], e.orgUnit);
+  function orgPath(lvKey, ent) {
+    const path = [["Corporate", "kpis.html"]];
+    const add = (lv, x) => x && path.push([x.name, entHref(LV[lv], x)]);
+    if (lvKey === "department") add("director", directorateOf(ent));
+    if (lvKey === "unit") { const d = byId(D.departments, ent.dept); add("director", directorateOf(d)); add("department", d); }
+    if (lvKey === "individual") { const d = byId(D.departments, ent.dept); add("director", directorateOf(d)); add("department", d); add("unit", unitOf(ent)); }
+    return path;
+  }
+  function subScorecards(lvKey, ent) {
+    const m = (lv, x) => ({ lv: LV[lv], x });
+    if (lvKey === "corporate") return (D.directorates || []).map((x) => m("director", x));
+    if (lvKey === "director") return D.departments.filter((d) => d.directorate === ent.id).map((x) => m("department", x));
+    if (lvKey === "department") return [...(D.units || []).filter((u) => u.dept === ent.id).map((x) => m("unit", x)), ...D.employees.filter((e) => e.dept === ent.id && !e.orgUnit).map((x) => m("individual", x))];
+    if (lvKey === "unit") return D.employees.filter((e) => e.orgUnit === ent.id).map((x) => m("individual", x));
+    return [];
+  }
+
+  /* ---------- shared scorecard dashboard (all five levels) ---------- */
   const hist = (k) => [...(k.history || []), k.actual];
   const prevVal = (k) => (k.history && k.history.length ? k.history[k.history.length - 1] : null);
   const achAt = (k, v) => (v == null ? null : achievement({ ...k, actual: v }));
@@ -182,14 +217,14 @@
   const prevObjScore = (o) => weighted(kpisOf(o.id), (k) => achAt(k, prevVal(k)));
   const prevPerspScore = (p) => avg(D.objectives.filter((o) => o.p === p.id).map(prevObjScore));
   const prevOrgScore = () => avg(D.perspectives.map(prevPerspScore));
+  const entPrev = (ent) => weighted(ent.kpis || [], (k) => achAt(k, prevVal(k)));
   const deltaHtml = (d, suffix = " pts vs last quarter") => d == null || isNaN(d) ? '<span class="cs-delta">No history</span>'
     : `<span class="cs-delta ${d > 0.05 ? "good" : d < -0.05 ? "bad" : ""}">${d > 0.05 ? "▲" : d < -0.05 ? "▼" : "■"} ${Math.abs(d).toFixed(1)}${suffix}</span>`;
   function ring(v, size = 120, stroke = 12) {
     const r = (size - stroke) / 2, c = 2 * Math.PI * r, f = Math.min(1, (v || 0) / CAP), st = status(v) || "none";
     return `<svg class="cs-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="${stroke}"/>
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="ring-${st}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
-    </svg>`;
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="ring-${st}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
   }
   function spark(k, w = 220, h = 56, big = false) {
     const vals = hist(k), labels = quarterLabels(vals.length);
@@ -210,23 +245,27 @@
     const a = achievement(k) || 0;
     return `<div class="cs-bullet" title="${n1(a)}% of target"><span class="fill s-${status(a)}" style="width:${(a / CAP) * 100}%"></span><span class="mark" style="left:${(100 / CAP) * 100}%"></span></div>`;
   }
+  function supports(k) {
+    if (k.obj) { const o = byId(D.objectives, k.obj); return o ? `${o.id} ${o.name}` : ""; }
+    const p = findK(k.parent); return p ? `↳ ${p.lv.short}: ${p.k.name}` : "Not linked";
+  }
   function kpiCard(k) {
-    const o = byId(D.objectives, k.obj), a = achievement(k), d = kpiDelta(k), pv = prevVal(k);
-    return `<button class="cs-card st-${status(a)}" data-kpi="${k.id}">
-      <div class="cs-card-top"><span class="tag">${k.id}</span><span class="cs-obj">${esc(o ? o.name : "")}</span>${pill(a)}</div>
+    const a = achievement(k), d = kpiDelta(k), pv = prevVal(k);
+    return `<button class="cs-card st-${status(a)}" data-kpi="${esc(k.id)}">
+      <div class="cs-card-top"><span class="tag">${esc(k.id)}</span><span class="cs-obj" title="${esc(supports(k))}">${esc(supports(k))}</span>${pill(a)}</div>
       <div class="cs-card-name">${esc(k.name)}</div>
       <div class="cs-card-nums"><span class="cs-actual">${fmt(k.actual, k.unit)}</span><span class="muted small">target ${fmt(k.target, k.unit)} ${arrow(k)}</span></div>
       ${bullet(k)}
       ${spark(k)}
-      <div class="cs-card-foot">${deltaHtml(d, " pts")}<span class="muted small">${pv != null ? "was " + fmt(pv, k.unit) + " · " : ""}${k.freq} · w${k.weight}%</span></div>
+      <div class="cs-card-foot">${deltaHtml(d, " pts")}<span class="muted small">${pv != null ? "was " + fmt(pv, k.unit) + " · " : ""}${k.freq ? k.freq + " · " : ""}w${k.weight}%</span></div>
     </button>`;
   }
-  function kpiDrawer(k) {
-    const o = byId(D.objectives, k.obj), p = o && persp(o.p), a = achievement(k), dk = allDeptKpis().filter((x) => x.parent === k.id);
-    const people = D.employees.flatMap((e) => e.kpis.filter((ik) => dk.some((x) => x.id === ik.parent)).map((ik) => ({ ...ik, e })));
+  function kpiDrawer(k, lv, ent) {
+    const o = objOf(k), p = o && persp(o.p), a = achievement(k), up = chain(k), kids = childrenOf(k.id), next = LEVELS[lv.i + 1];
     const gap = k.polarity === "down" ? k.actual - k.target : k.target - k.actual;
-    return `<div class="cs-drawer-head"><div><div class="breadcrumb">${p ? `<span style="color:${p.color}">●</span> ${p.name} › ` : ""}${o ? `<a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a>` : ""}</div>
-        <h2 style="margin:4px 0 0"><span class="tag">${k.id}</span> ${esc(k.name)}</h2></div><button class="icon-btn" id="dclose" aria-label="Close">✕</button></div>
+    const row = (x) => `<a class="cs-person" href="${entHref(x.lv, x.ent)}"><span class="lvl-badge">${x.lv.short}</span><span><b>${esc(x.lv.key === "corporate" ? "Corporate" : x.ent.name)}</b><br><span class="muted small">${esc(x.k.name)} · ${fmt(x.k.actual, x.k.unit)} / ${fmt(x.k.target, x.k.unit)}</span></span>${pill(achievement(x.k))}</a>`;
+    return `<div class="cs-drawer-head"><div><div class="breadcrumb">${p ? `<span style="color:${p.color}">●</span> ${p.name} › ` : ""}${o ? `<a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a>` : "Not linked to an objective"}</div>
+        <h2 style="margin:4px 0 0"><span class="tag">${esc(k.id)}</span> ${esc(k.name)}</h2><div class="muted small">${lv.short} scorecard · ${esc(lv.key === "corporate" ? D.company : ent.name)}</div></div><button class="icon-btn" id="dclose" aria-label="Close">✕</button></div>
       <div class="cs-drawer-stats">
         <div><span class="stat-label">Actual</span><b>${fmt(k.actual, k.unit)}</b></div>
         <div><span class="stat-label">Target</span><b>${fmt(k.target, k.unit)}</b></div>
@@ -234,73 +273,93 @@
         <div><span class="stat-label">${gap > 0 ? "Gap to target" : "Ahead of target"}</span><b>${fmt(Math.round(Math.abs(gap) * 10) / 10, k.unit)}</b></div>
       </div>
       <div class="cs-drawer-chart">${spark(k, 560, 200, true)}</div>
-      <p class="muted small">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"} · Measured ${k.freq.toLowerCase()} · Weight ${k.weight}% of ${o ? o.id : "objective"} · Owner ${esc(o ? o.owner : "–")}</p>
-      <h3>Cascaded to departments</h3>
-      ${dk.length ? `<div class="table-wrap"><table class="small"><tbody>${dk.map((x) => `<tr><td><a href="departments.html?d=${x.dept.id}">${esc(x.dept.name)}</a></td><td>${esc(x.name)}</td><td class="num">${fmt(x.actual, x.unit)} / ${fmt(x.target, x.unit)}</td><td class="num">${pill(achievement(x))}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted small">Not cascaded to a department yet.</p>'}
-      ${people.length ? `<h3 style="margin-top:14px">People contributing</h3><div class="cs-people">${people.map((ik) => `<a href="individual.html?e=${ik.e.id}" class="cs-person"><span class="avatar sm">${initials(ik.e.name)}</span><span><b>${esc(ik.e.name)}</b><br><span class="muted small">${esc(ik.name)}</span></span>${pill(achievement(ik))}</a>`).join("")}</div>` : ""}
-      <div class="toolbar" style="margin-top:18px"><a class="btn" href="manage.html?t=kpis&edit=${encodeURIComponent(k.id)}">✎ Edit KPI, target or history</a><a class="btn ghost" href="manage.html?t=deptKpis&add=1">+ Cascade to a department</a></div>`;
+      <p class="muted small">${k.polarity === "down" ? "↓ Lower is better" : "↑ Higher is better"}${k.freq ? " · Measured " + k.freq.toLowerCase() : ""} · Weight ${k.weight}% of this scorecard</p>
+      ${up.length ? `<h3>Line of sight (contributes to)</h3><div class="cs-people">${up.map(row).join("")}${o ? `<a class="cs-person" href="strategy-map.html?o=${o.id}"><span class="lvl-badge">Objective</span><span><b>${o.id} ${esc(o.name)}</b><br><span class="muted small">${p ? p.name : ""} · owner ${esc(o.owner)}</span></span>${pill(objScore(o))}</a>` : ""}</div>` : ""}
+      ${next ? `<h3 style="margin-top:14px">Cascaded to</h3>${kids.length ? `<div class="cs-people">${kids.map(row).join("")}</div>` : `<p class="muted small">Not cascaded to the ${next.name.toLowerCase()} level yet.</p>`}` : ""}
+      <div class="toolbar" style="margin-top:18px"><a class="btn" href="manage.html?t=${lv.manage}&edit=${encodeURIComponent(k.id)}">✎ Edit KPI, target or history</a>${next ? `<a class="btn ghost" href="manage.html?t=${next.manage}&add=1">+ Cascade to ${next.name.toLowerCase()}</a>` : ""}</div>`;
   }
 
-  pages.kpis = function () {
+  function scorecardPage(lvKey, extras) {
+    const lv = LV[lvKey], list = lv.list(), isCorp = lvKey === "corporate";
+    const ent = isCorp ? list[0] : byId(list, qs(lv.param)) || (lvKey === "individual" ? list[1] : null) || list[0];
+    if (!ent) { $("#app").innerHTML = `<div class="card muted">No ${lv.name.toLowerCase()} scorecards yet. <a href="manage.html">Add one in Manage</a>.</div>`; return; }
+    const kpis = ent.kpis || [];
     const VIEW = "pms-cs-view";
-    let state = { p: qs("p") || "", st: "", q: "", sort: "perspective", view: (() => { try { return localStorage.getItem(VIEW) || "cards"; } catch (e) { return "cards"; } })() };
-    const org = orgScore(), orgPrev = prevOrgScore();
-    const counts = { green: 0, amber: 0, red: 0 }; D.kpis.forEach((k) => counts[status(achievement(k))]++);
-    const mom = { up: 0, down: 0, flat: 0 }; D.kpis.forEach((k) => { const d = kpiDelta(k); mom[d == null || Math.abs(d) < 0.05 ? "flat" : d > 0 ? "up" : "down"]++; });
-    const worst = D.kpis.map((k) => ({ k, a: achievement(k) })).sort((x, y) => x.a - y.a).slice(0, 3);
-    const total = D.kpis.length || 1;
-    $("#app").innerHTML = `
+    const state = { p: qs("p") || "", st: "", q: "", sort: "perspective", view: (() => { try { return localStorage.getItem(VIEW) || "cards"; } catch (e) { return "cards"; } })() };
+    const score = isCorp ? orgScore() : entScore(ent), prev = isCorp ? prevOrgScore() : entPrev(ent);
+    const kp = (p) => kpis.filter((k) => perspOf(k)?.id === p.id);
+    const pScore = (p) => (isCorp ? perspScore(p) : weighted(kp(p), achievement));
+    const pPrev = (p) => (isCorp ? prevPerspScore(p) : weighted(kp(p), (k) => achAt(k, prevVal(k))));
+    const counts = { green: 0, amber: 0, red: 0 }; kpis.forEach((k) => counts[status(achievement(k))]++);
+    const mom = { up: 0, down: 0, flat: 0 }; kpis.forEach((k) => { const d = kpiDelta(k); mom[d == null || Math.abs(d) < 0.05 ? "flat" : d > 0 ? "up" : "down"]++; });
+    const worst = kpis.map((k) => ({ k, a: achievement(k) })).sort((x, y) => x.a - y.a).slice(0, 3);
+    const total = kpis.length || 1, subs = subScorecards(lvKey, ent), base = lv.param ? `${lv.param}=${encodeURIComponent(ent.id)}` : "";
+    const headName = lv.head(ent), path = orgPath(lvKey, ent), scoreLabel = lvKey === "individual" ? "KPI score" : `${lv.short} score`;
+    const head = isCorp ? "" : `<div class="card sc-head">
+        <div class="profile"><div class="avatar">${initials(headName || "?")}</div><div>
+          <div class="breadcrumb">${path.map(([t, h]) => `<a href="${h}">${esc(t)}</a>`).join(" › ")}</div>
+          <h2 class="sc-name">${esc(ent.name)}${lvKey !== "individual" ? ` <span class="muted sc-lvl">${lv.name} scorecard</span>` : ""}</h2>
+          <div class="muted small">${lvKey === "individual" ? `${esc(ent.title)} · reports to ${esc(ent.manager)}` : `${esc(lv.role(ent))}: <b>${esc(headName)}</b>`} · <span class="tag">${esc(ent.id)}</span> · ${kpis.length} KPIs</div></div></div>
+        <div class="sc-actions"><select id="esel" aria-label="Choose ${lv.name.toLowerCase()}">${list.map((x) => `<option value="${esc(x.id)}" ${x.id === ent.id ? "selected" : ""}>${esc(x.name)}${lvKey === "individual" ? ", " + esc(x.title) : ""}</option>`).join("")}</select>
+          <a class="btn ghost" href="manage.html?t=${lv.manage}&f=${encodeURIComponent(ent.id)}">✎ Edit KPIs</a></div></div>`;
+    $("#app").innerHTML = `${head}
       <div class="cs-hero">
-        <div class="card cs-score">${ring(org, 132, 13)}<div class="cs-score-txt"><span class="stat-label">Corporate score</span><b>${n1(org)}%</b>${pill(org, statusLabel[status(org)] || "–")}${deltaHtml(org - orgPrev)}</div></div>
+        <div class="card cs-score">${ring(score, 132, 13)}<div class="cs-score-txt"><span class="stat-label">${scoreLabel}</span><b>${n1(score)}%</b>${pill(score, statusLabel[status(score)] || "–")}${deltaHtml(score == null || prev == null ? null : score - prev)}</div></div>
         <div class="card"><span class="stat-label">KPI status</span>
           <div class="cs-stack">${["green", "amber", "red"].map((st) => `<span class="s-${st}" style="flex:${counts[st]}" title="${counts[st]} ${statusLabel[st]}"></span>`).join("")}</div>
           <div class="cs-legend">${["green", "amber", "red"].map((st) => `<button class="cs-leg" data-st="${st}"><i class="s-${st}"></i><b>${counts[st]}</b> ${statusLabel[st]}<span class="muted">${Math.round((counts[st] / total) * 100)}%</span></button>`).join("")}</div></div>
         <div class="card"><span class="stat-label">Momentum vs last quarter</span>
           <div class="cs-mom"><div><b class="good">▲ ${mom.up}</b><span class="muted small">improving</span></div><div><b class="bad">▼ ${mom.down}</b><span class="muted small">declining</span></div><div><b>■ ${mom.flat}</b><span class="muted small">no change</span></div></div></div>
         <div class="card"><span class="stat-label">Needs attention</span>
-          <ul class="cs-worst">${worst.map(({ k, a }) => `<li><button data-kpi="${k.id}">${esc(k.name)}</button>${pill(a)}</li>`).join("")}</ul></div>
+          <ul class="cs-worst">${worst.map(({ k, a }) => `<li><button data-kpi="${esc(k.id)}">${esc(k.name)}</button>${pill(a)}</li>`).join("") || '<li class="muted small">No KPIs yet</li>'}</ul></div>
       </div>
-      <div class="cs-persp">${D.perspectives.map((p) => { const sc = perspScore(p); return `<button class="card cs-pcard" data-p="${p.id}" style="--pc:${p.color}">
-        ${ring(sc, 64, 8)}<div><span class="cs-pname">${esc(p.name)}</span><b>${n1(sc)}%</b>${deltaHtml(sc - prevPerspScore(p), " pts")}
-        <span class="muted small">${D.objectives.filter((o) => o.p === p.id).length} objectives · ${D.kpis.filter((k) => byId(D.objectives, k.obj)?.p === p.id).length} KPIs</span></div></button>`; }).join("")}</div>
+      <div class="cs-persp">${D.perspectives.map((p) => { const sc = pScore(p), n = isCorp ? D.kpis.filter((k) => byId(D.objectives, k.obj)?.p === p.id).length : kp(p).length; return `<button class="card cs-pcard ${n ? "" : "empty"}" data-p="${p.id}" style="--pc:${p.color}">
+        ${ring(sc, 64, 8)}<div><span class="cs-pname">${esc(p.name)}</span><b>${n ? n1(sc) + "%" : "–"}</b>${n ? deltaHtml(sc == null ? null : sc - pPrev(p), " pts") : ""}
+        <span class="muted small">${n} KPI${n === 1 ? "" : "s"}${isCorp ? ` · ${D.objectives.filter((o) => o.p === p.id).length} objectives` : ""}</span></div></button>`; }).join("")}</div>
       <div class="card cs-controls">
         <div class="seg" id="fp"><button data-v="">All</button>${D.perspectives.map((p) => `<button data-v="${p.id}">${esc(p.name)}</button>`).join("")}</div>
         <div class="seg" id="fs"><button data-v="">Any status</button>${["green", "amber", "red"].map((st) => `<button data-v="${st}"><i class="dot s-${st}"></i>${statusLabel[st]}</button>`).join("")}</div>
         <input id="fq" type="search" placeholder="Search KPIs…">
         <select id="fsort" aria-label="Sort"><option value="perspective">Group by perspective</option><option value="worst">Lowest achievement first</option><option value="best">Highest achievement first</option><option value="trend">Biggest decline first</option></select>
         <div class="seg" id="fview"><button data-v="cards">▦ Cards</button><button data-v="table">☰ Table</button></div>
-        <a class="btn" href="manage.html?t=kpis&add=1">+ Add KPI</a>
+        <a class="btn" href="manage.html?t=${lv.manage}${isCorp ? "" : "&f=" + encodeURIComponent(ent.id)}&add=1">+ Add KPI</a>
       </div>
       <div id="cs-list"></div>
+      ${subs.length ? `<section class="cs-group"><h2 class="cs-group-title">${lvKey === "corporate" ? "Director scorecards" : lvKey === "director" ? "Department / division scorecards" : lvKey === "department" ? "Unit and team scorecards" : "Individual scorecards"}</h2>
+        <div class="sub-grid">${subs.map(({ lv: sl, x }) => { const s = sl.key === "individual" ? empKpiScore(x) : entScore(x); return `<a class="card sub-card" href="${entHref(sl, x)}">${ring(s, 56, 7)}<div><span class="lvl-badge">${sl.short}</span><b>${esc(x.name)}</b><span class="muted small">${esc(sl.key === "individual" ? x.title : sl.role(x) + ": " + sl.head(x))}</span></div>${pill(s)}</a>`; }).join("")}</div></section>` : ""}
+      <div id="extras">${extras ? extras(ent) : ""}</div>
       <div class="cs-scrim" id="scrim" hidden></div><aside class="cs-drawer" id="drawer" aria-hidden="true"></aside>`;
 
-    const match = (k) => { const o = byId(D.objectives, k.obj); return (!state.p || o?.p === state.p) && (!state.st || status(achievement(k)) === state.st) && (!state.q || (k.name + " " + k.id + " " + (o?.name || "")).toLowerCase().includes(state.q)); };
+    const match = (k) => { const p = perspOf(k); return (!state.p || p?.id === state.p) && (!state.st || status(achievement(k)) === state.st) && (!state.q || (k.name + " " + k.id + " " + supports(k)).toLowerCase().includes(state.q)); };
+    const sortList = (l) => [...l].sort((a, b) => state.sort === "best" ? achievement(b) - achievement(a) : state.sort === "trend" ? (kpiDelta(a) ?? 0) - (kpiDelta(b) ?? 0) : state.sort === "worst" ? achievement(a) - achievement(b) : 0);
     const draw = () => {
       ["fp", "fs", "fview"].forEach((id) => document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === state[{ fp: "p", fs: "st", fview: "view" }[id]])));
       document.querySelectorAll(".cs-pcard").forEach((b) => b.classList.toggle("on", b.dataset.p === state.p));
-      const list = D.kpis.filter(match);
+      const shown = kpis.filter(match);
       let html = "";
-      if (!list.length) html = `<div class="card muted">No KPIs match these filters.</div>`;
+      if (!kpis.length) html = `<div class="card muted">No KPIs on this scorecard yet. <a href="manage.html?t=${lv.manage}&f=${encodeURIComponent(ent.id)}&add=1">Add the first one</a>.</div>`;
+      else if (!shown.length) html = `<div class="card muted">No KPIs match these filters.</div>`;
       else if (state.view === "table") {
-        const sorted = sortList(list);
-        html = `<div class="card"><div class="table-wrap"><table class="cs-table"><thead><tr><th>KPI</th><th>Objective</th><th class="num">Target</th><th class="num">Actual</th><th style="width:140px">Achievement</th><th>Last 5 quarters</th><th>Trend</th><th class="num">Weight</th></tr></thead><tbody>
-          ${sorted.map((k) => { const a = achievement(k), o = byId(D.objectives, k.obj); return `<tr data-kpi="${k.id}" class="clickable"><td><span class="tag">${k.id}</span> <b>${esc(k.name)}</b> <span class="muted small">${arrow(k)}</span></td><td class="muted small">${o ? o.id + " " + esc(o.name) : ""}</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num"><b>${fmt(k.actual, k.unit)}</b></td><td><div style="display:flex;gap:8px;align-items:center">${pill(a)}${bullet(k)}</div></td><td style="width:130px">${spark(k, 120, 30)}</td><td>${deltaHtml(kpiDelta(k), " pts")}</td><td class="num">${k.weight}%</td></tr>`; }).join("")}
+        html = `<div class="card"><div class="table-wrap"><table class="cs-table"><thead><tr><th>KPI</th><th>${isCorp ? "Objective" : "Supports"}</th><th class="num">Target</th><th class="num">Actual</th><th style="width:140px">Achievement</th><th>Last 5 quarters</th><th>Trend</th><th class="num">Weight</th></tr></thead><tbody>
+          ${sortList(shown).map((k) => `<tr data-kpi="${esc(k.id)}" class="clickable"><td><span class="tag">${esc(k.id)}</span> <b>${esc(k.name)}</b> <span class="muted small">${arrow(k)}</span></td><td class="muted small">${esc(supports(k))}</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num"><b>${fmt(k.actual, k.unit)}</b></td><td><div style="display:flex;gap:8px;align-items:center">${pill(achievement(k))}${bullet(k)}</div></td><td style="width:130px">${spark(k, 120, 30)}</td><td>${deltaHtml(kpiDelta(k), " pts")}</td><td class="num">${k.weight}%</td></tr>`).join("")}
         </tbody></table></div></div>`;
       } else if (state.sort === "perspective") {
         D.perspectives.forEach((p) => {
-          const ks = list.filter((k) => byId(D.objectives, k.obj)?.p === p.id);
+          const ks = shown.filter((k) => perspOf(k)?.id === p.id);
           if (!ks.length) return;
-          html += `<section class="cs-group" style="--pc:${p.color}"><h2 class="cs-group-title"><span class="cs-swatch"></span>${esc(p.name)} ${pill(perspScore(p))}
-            <span class="cs-objchips">${D.objectives.filter((o) => o.p === p.id).map((o) => `<a href="strategy-map.html?o=${o.id}" class="cs-objchip" title="${esc(o.owner)}"><span class="tag">${o.id}</span> ${esc(o.name)} ${pill(objScore(o))}</a>`).join("")}</span></h2>
+          html += `<section class="cs-group" style="--pc:${p.color}"><h2 class="cs-group-title"><span class="cs-swatch"></span>${esc(p.name)} ${pill(pScore(p))}
+            ${isCorp ? `<span class="cs-objchips">${D.objectives.filter((o) => o.p === p.id).map((o) => `<a href="strategy-map.html?o=${o.id}" class="cs-objchip" title="${esc(o.owner)}"><span class="tag">${o.id}</span> ${esc(o.name)} ${pill(objScore(o))}</a>`).join("")}</span>` : ""}</h2>
             <div class="cs-grid">${ks.map(kpiCard).join("")}</div></section>`;
         });
-      } else html = `<div class="cs-grid">${sortList(list).map(kpiCard).join("")}</div>`;
+        const orphan = shown.filter((k) => !perspOf(k));
+        if (orphan.length) html += `<section class="cs-group"><h2 class="cs-group-title"><span class="cs-swatch"></span>Not linked to strategy</h2><div class="cs-grid">${orphan.map(kpiCard).join("")}</div></section>`;
+      } else html = `<div class="cs-grid">${sortList(shown).map(kpiCard).join("")}</div>`;
       $("#cs-list").innerHTML = html;
-      document.querySelectorAll("[data-kpi]").forEach((el) => (el.onclick = () => openDrawer(el.dataset.kpi)));
+      document.querySelectorAll("#cs-list [data-kpi]").forEach((el) => (el.onclick = () => openDrawer(el.dataset.kpi)));
     };
-    const sortList = (l) => [...l].sort((a, b) => state.sort === "best" ? achievement(b) - achievement(a) : state.sort === "trend" ? (kpiDelta(a) ?? 0) - (kpiDelta(b) ?? 0) : state.sort === "worst" ? achievement(a) - achievement(b) : 0);
-    const openDrawer = (id) => { const k = byId(D.kpis, id); if (!k) return; const d = $("#drawer"); d.innerHTML = kpiDrawer(k); d.classList.add("open"); d.setAttribute("aria-hidden", "false"); $("#scrim").hidden = false; $("#dclose").onclick = closeDrawer; $("#dclose").focus(); history.replaceState(null, "", "?k=" + id + (state.p ? "&p=" + state.p : "")); };
-    const closeDrawer = () => { $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#scrim").hidden = true; history.replaceState(null, "", state.p ? "?p=" + state.p : location.pathname.split("/").pop()); };
+    const url = (extra) => { const q = [base, extra].filter(Boolean).join("&"); return q ? "?" + q : location.pathname.split("/").pop(); };
+    const openDrawer = (id) => { const k = kpis.find((x) => x.id === id); if (!k) return; const d = $("#drawer"); d.innerHTML = kpiDrawer(k, lv, ent); d.classList.add("open"); d.setAttribute("aria-hidden", "false"); $("#scrim").hidden = false; $("#dclose").onclick = closeDrawer; $("#dclose").focus(); history.replaceState(null, "", url("k=" + encodeURIComponent(id))); };
+    const closeDrawer = () => { $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#scrim").hidden = true; history.replaceState(null, "", url("")); };
     $("#scrim").onclick = closeDrawer;
     document.addEventListener("keydown", (e) => e.key === "Escape" && closeDrawer());
     const seg = (id, key, after) => document.querySelectorAll(`#${id} button`).forEach((b) => (b.onclick = () => { state[key] = b.dataset.v; after && after(); draw(); }));
@@ -309,94 +368,44 @@
     document.querySelectorAll(".cs-leg").forEach((b) => (b.onclick = () => { state.st = state.st === b.dataset.st ? "" : b.dataset.st; draw(); }));
     $("#fq").oninput = (e) => { state.q = e.target.value.toLowerCase(); draw(); };
     $("#fsort").onchange = (e) => { state.sort = e.target.value; draw(); };
+    if ($("#esel")) $("#esel").onchange = (e) => (location.search = "?" + lv.param + "=" + encodeURIComponent(e.target.value));
     draw();
     document.querySelectorAll(".cs-worst [data-kpi]").forEach((el) => (el.onclick = () => openDrawer(el.dataset.kpi)));
     if (qs("k")) openDrawer(qs("k"));
-  };
+  }
 
-  pages.departments = function () {
-    const d = byId(D.departments, qs("d")) || D.departments[0];
-    if (!d) { $("#app").innerHTML = '<div class="card muted">No departments yet. <a href="manage.html?t=departments">Add one</a>.</div>'; return; }
-    const s = deptScore(d);
-    const team = D.employees.filter((e) => e.dept === d.id);
-    const tw = d.kpis.reduce((a, k) => a + k.weight, 0);
-    $("#app").innerHTML = `
-      <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="dsel">Department</label>
-        <select id="dsel">${D.departments.map((x) => `<option value="${x.id}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-        <a class="btn ghost" style="margin-left:auto" href="manage.html?t=deptKpis&f=${d.id}">✎ Edit department KPIs</a><a class="btn" href="manage.html?t=deptKpis&f=${d.id}&add=1">+ Add KPI</a></div>
-      <div class="grid grid-4" style="margin-bottom:16px">
-        <div class="card"><div class="stat-label">Department score</div><div class="stat-value">${n1(s)}%</div>${pill(s, statusLabel[status(s)])}</div>
-        <div class="card"><div class="stat-label">Head of department</div><div class="stat-value" style="font-size:18px">${esc(d.head)}</div><span class="muted small">${team.length} people with scorecards</span></div>
-        <div class="card"><div class="stat-label">KPIs</div><div class="stat-value">${d.kpis.length}</div><span class="muted small">Weights total ${tw}%</span></div>
-        <div class="card"><div class="stat-label">Corporate objectives supported</div><div class="stat-value">${new Set(d.kpis.map((k) => byId(D.kpis, k.parent).obj)).size}</div><span class="muted small">of ${D.objectives.length}</span></div>
-      </div>
-      <div class="card"><h2>${esc(d.name)} scorecard</h2><div class="table-wrap"><table>
-        <thead><tr><th>Department KPI</th><th>Supports (corporate KPI › objective)</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th class="num">Weighted</th></tr></thead>
-        <tbody>${d.kpis.map((k) => { const a = achievement(k), pk = byId(D.kpis, k.parent), o = byId(D.objectives, pk.obj), p = persp(o.p);
-          return `<tr><td><span class="tag">${k.id}</span> ${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
-          <td class="small"><span style="color:${p.color}">●</span> ${esc(pk.name)} › <a href="strategy-map.html?o=${o.id}">${o.id} ${esc(o.name)}</a></td>
-          <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td><td class="num">${n1((a * k.weight / tw))}</td></tr>`; }).join("")}</tbody>
-        <tfoot><tr><td colspan="2">Total</td><td class="num">${tw}%</td><td colspan="3"></td><td class="num">${n1(s)}</td></tr></tfoot>
-      </table></div></div>
-      <div class="card" style="margin-top:16px"><h2>Team scorecards</h2>
-        ${team.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th class="num">KPI score</th><th class="num">Overall</th><th>Rating</th></tr></thead><tbody>
-        ${team.map((e) => { const o = empOverall(e); return `<tr><td><a href="individual.html?e=${e.id}">${esc(e.name)}</a></td><td class="muted">${esc(e.title)}</td><td class="num">${pill(empKpiScore(e))}</td><td class="num">${n1(o)}%</td><td>${rating(o)[1]}</td></tr>`; }).join("")}
-        </tbody></table></div>` : '<p class="muted">No individual scorecards yet.</p>'}</div>`;
-    $("#dsel").onchange = (e) => (location.search = "?d=" + e.target.value);
-  };
-
-  pages.individual = function () {
-    const e = byId(D.employees, qs("e")) || D.employees[1] || D.employees[0];
-    if (!e) { $("#app").innerHTML = '<div class="card muted">No people yet. <a href="manage.html?t=people">Add one</a>.</div>'; return; }
-    const d = byId(D.departments, e.dept);
+  pages.kpis = () => scorecardPage("corporate");
+  pages.directors = () => scorecardPage("director");
+  pages.departments = () => scorecardPage("department");
+  pages.units = () => scorecardPage("unit");
+  pages.individual = () => scorecardPage("individual", (e) => {
     const ks = empKpiScore(e), cs = empCompScore(e), ov = empOverall(e), [stars, rlabel] = rating(ov);
-    const tw = e.kpis.reduce((a, k) => a + k.weight, 0);
-    const R = 52, C = 2 * Math.PI * R, frac = Math.min(1, ov / CAP);
-    $("#app").innerHTML = `
-      <div class="toolbar" style="margin-bottom:16px"><label class="muted small" for="esel">Employee</label>
-        <select id="esel">${D.employees.map((x) => `<option value="${x.id}" ${x.id === e.id ? "selected" : ""}>${esc(x.name)}, ${esc(x.title)}</option>`).join("")}</select>
-        <a class="btn ghost" style="margin-left:auto" href="manage.html?t=indKpis&f=${e.id}">✎ Edit KPIs</a><a class="btn ghost" href="manage.html?t=people&edit=${e.id}">✎ Edit profile</a>
-        <button class="btn ghost" onclick="window.print()">Print</button></div>
+    return `<h2 class="cs-group-title" style="margin-top:8px">Performance review</h2>
       <div class="grid grid-side">
         <div class="stack">
-          <div class="card"><div class="profile"><div class="avatar">${initials(e.name)}</div><div>
-            <h1>${esc(e.name)}</h1><div class="muted">${esc(e.title)} · <a href="departments.html?d=${d.id}">${esc(d.name)}</a> · Reports to ${esc(e.manager)} · <span class="tag">${e.id}</span></div></div></div></div>
-          <div class="card"><h2>Part A · KPI objectives (70%)</h2><div class="table-wrap"><table>
-            <thead><tr><th>My KPI</th><th>Line of sight</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th></tr></thead>
-            <tbody>${e.kpis.map((k) => { const a = achievement(k), dk = findDeptKpi(k.parent), ck = byId(D.kpis, dk.parent), o = byId(D.objectives, ck.obj), p = persp(o.p);
-              return `<tr><td>${esc(k.name)} <span class="muted small">${arrow(k)}</span></td>
-              <td class="small muted">${esc(dk.name)} › ${esc(ck.name)} › <span style="color:${p.color}">●</span> <a href="strategy-map.html?o=${o.id}">${o.id}</a></td>
-              <td class="num">${k.weight}%</td><td class="num">${fmt(k.target, k.unit)}</td><td class="num">${fmt(k.actual, k.unit)}</td><td class="num">${pill(a)}</td></tr>`; }).join("")}</tbody>
-            <tfoot><tr><td>KPI score</td><td></td><td class="num">${tw}%</td><td colspan="2"></td><td class="num">${n1(ks)}%</td></tr></tfoot>
-          </table></div></div>
           <div class="card"><h2>Part B · Competencies (30%)</h2><div class="table-wrap"><table>
             <thead><tr><th>Competency</th><th>Manager rating (1–5)</th><th class="num">Score</th></tr></thead>
-            <tbody>${e.competencies.map(([n, r]) => `<tr><td>${esc(n)}</td><td><span class="dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= r ? "on" : ""}"></i>`).join("")}</span></td><td class="num">${r}/5</td></tr>`).join("")}</tbody>
-            <tfoot><tr><td>Competency score</td><td></td><td class="num">${n1(cs)}%</td></tr></tfoot>
-          </table></div></div>
+            <tbody>${(e.competencies || []).map(([n, r]) => `<tr><td>${esc(n)}</td><td><span class="dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= r ? "on" : ""}"></i>`).join("")}</span></td><td class="num">${r}/5</td></tr>`).join("")}</tbody>
+            <tfoot><tr><td>Competency score</td><td></td><td class="num">${n1(cs)}%</td></tr></tfoot></table></div></div>
           <div class="card"><h2>Comments</h2>
-            <label class="small muted">Employee self-assessment</label><textarea rows="3" style="width:100%;margin:4px 0 12px">Exceeded revenue on assigned accounts; new-logo pipeline slipped due to two delayed tenders moving into Q4.</textarea>
+            <label class="small muted">Employee self-assessment</label><textarea rows="3" style="width:100%;margin:4px 0 12px" placeholder="Summarise your results this period…"></textarea>
             <label class="small muted">Manager feedback</label><textarea rows="3" style="width:100%;margin:4px 0 12px" placeholder="Add feedback…"></textarea>
-            <div class="toolbar"><button class="btn">Submit for review</button><button class="btn ghost">Save draft</button></div></div>
+            <div class="toolbar"><button class="btn">Submit for review</button><button class="btn ghost">Save draft</button><button class="btn ghost" onclick="window.print()" style="margin-left:auto">Print</button></div></div>
         </div>
         <div class="stack">
           <div class="card" style="text-align:center"><h2>Overall result</h2>
-            <div class="gauge"><svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
-              <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--${status(ov) === "green" ? "green" : status(ov) === "amber" ? "amber" : "red"})" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 70 70)"/></svg>
-              <div class="gv"><b>${n1(ov)}%</b><span class="muted small">of target</span></div></div>
+            <div class="gauge">${ring(ov, 140, 12)}<div class="gv"><b>${n1(ov)}%</b><span class="muted small">of target</span></div></div>
             <p style="margin:8px 0 0"><strong>${"★".repeat(stars)}${"☆".repeat(5 - stars)}</strong><br>${rlabel}</p>
-            <table class="small" style="margin-top:12px"><tr><td>KPI score × 70%</td><td class="num">${n1((ks * 0.7))}</td></tr><tr><td>Competencies × 30%</td><td class="num">${n1((cs * 0.3))}</td></tr><tr><td><b>Overall</b></td><td class="num"><b>${n1(ov)}</b></td></tr></table></div>
+            <table class="small" style="margin-top:12px"><tr><td>Part A · KPI score × 70%</td><td class="num">${n1(ks == null ? null : ks * 0.7)}</td></tr><tr><td>Part B · Competencies × 30%</td><td class="num">${n1(cs == null ? null : cs * 0.3)}</td></tr><tr><td><b>Overall</b></td><td class="num"><b>${n1(ov)}</b></td></tr></table>
+            <a class="btn ghost" style="margin-top:12px" href="manage.html?t=people&edit=${encodeURIComponent(e.id)}">✎ Edit profile</a></div>
           <div class="card"><h2>Review cycle</h2><ul class="timeline small">
             <li class="done"><span class="tick"></span><div><b>Goal setting</b><br><span class="muted">Approved 15 Jan 2026</span></div></li>
             <li class="done"><span class="tick"></span><div><b>Mid-year check-in</b><br><span class="muted">Completed 8 Jul 2026</span></div></li>
             <li class="now"><span class="tick"></span><div><b>Q3 self-assessment</b><br><span class="muted">Due 15 Dec 2026</span></div></li>
             <li><span class="tick"></span><div><b>Year-end calibration</b><br><span class="muted">Jan 2027</span></div></li></ul></div>
-          <div class="card"><h2>Rating scale</h2><table class="small"><tbody>
-            <tr><td>5 Outstanding</td><td class="num">≥110%</td></tr><tr><td>4 Exceeds</td><td class="num">100–109%</td></tr><tr><td>3 Meets</td><td class="num">90–99%</td></tr><tr><td>2 Partially meets</td><td class="num">75–89%</td></tr><tr><td>1 Below</td><td class="num">&lt;75%</td></tr></tbody></table></div>
         </div>
       </div>`;
-    $("#esel").onchange = (ev) => (location.search = "?e=" + ev.target.value);
-  };
+  });
 
   /* ---------- strategic plan ---------- */
   const qIndex = (q) => { const [y, n] = String(q).split("-Q").map(Number); return (y - D.plan.start) * 4 + (n - 1); };
@@ -446,51 +455,53 @@
 
   pages.orgStructure = function () {
     const card = (cls, name, role, score, href, extra = "") => `<a class="org-node ${cls} st-${status(score)}" href="${href}">
-      <span class="avatar sm">${initials(name)}</span><span class="org-text"><b>${esc(name)}</b><span class="muted small">${esc(role)}</span>${extra}</span>
-      ${score != null ? pill(score) : ""}</a>`;
-    const divisions = [...new Set(D.departments.map((d) => d.division))];
-    const people = D.employees.length + D.departments.filter((d) => !D.employees.some((e) => e.name === d.head)).length + 1;
-    const team = (d) => D.employees.filter((e) => e.dept === d.id && e.name !== d.head);
-    const headEmp = (d) => D.employees.find((e) => e.name === d.head);
-    const deptLi = (d) => { const he = headEmp(d), t = team(d);
-      return `<li>${card("dept", d.head, "Head of department", deptScore(d), `departments.html?d=${d.id}`, `<span class="small"><span class="tag">${d.id}</span> ${esc(d.name)}</span>`)}
-        ${t.length ? `<ul>${t.map((e) => `<li>${card("person", e.name, e.title, empOverall(e), `individual.html?e=${e.id}`)}</li>`).join("")}</ul>` : ""}</li>`; };
+      <span class="avatar sm">${initials(name || "?")}</span><span class="org-text"><b>${esc(name)}</b><span class="muted small">${esc(role)}</span>${extra}<span class="org-score">${score != null ? pill(score) : ""}</span></span></a>`;
+    const label = (lvKey, x) => `<span class="small org-ent"><span class="lvl-badge">${LV[lvKey].short}</span> ${esc(x.name)}</span>`;
+    const person = (e) => `<li>${card("person", e.name, e.title, empOverall(e), entHref(LV.individual, e))}</li>`;
+    const ul = (items) => (items.length ? `<ul>${items.join("")}</ul>` : "");
+    const unitLi = (u) => { const members = D.employees.filter((e) => e.orgUnit === u.id && e.name !== u.head);
+      return `<li>${card("unit", u.head, "Unit head", entScore(u), entHref(LV.unit, u), label("unit", u))}${ul(members.map(person))}</li>`; };
+    const deptLi = (d) => { const loose = D.employees.filter((e) => e.dept === d.id && !e.orgUnit && e.name !== d.head);
+      return `<li>${card("dept", d.head, "Head of department", entScore(d), entHref(LV.department, d), label("department", d))}${ul([...(D.units || []).filter((u) => u.dept === d.id).map(unitLi), ...loose.map(person)])}</li>`; };
+    const dirLi = (r) => `<li>${card("dir", r.director, r.title || "Director", entScore(r), entHref(LV.director, r), label("director", r))}${ul(D.departments.filter((d) => d.directorate === r.id).map(deptLi))}</li>`;
+    const orphanDepts = D.departments.filter((d) => !directorateOf(d));
+    const names = new Set([D.ceo.name, ...(D.directorates || []).map((r) => r.director), ...D.departments.map((d) => d.head), ...(D.units || []).map((u) => u.head), ...D.employees.map((e) => e.name)]);
     $("#app").innerHTML = `
       <div class="grid grid-4" style="margin-bottom:16px">
-        <div class="card"><div class="stat-label">Divisions</div><div class="stat-value">${divisions.length}</div></div>
-        <div class="card"><div class="stat-label">Departments</div><div class="stat-value">${D.departments.length}</div></div>
-        <div class="card"><div class="stat-label">People shown</div><div class="stat-value">${people}</div><span class="muted small">${D.employees.length} with individual scorecards</span></div>
-        <div class="card"><div class="stat-label">Organisation score</div><div class="stat-value">${n1(orgScore())}%</div>${pill(orgScore(), statusLabel[status(orgScore())])}</div>
+        <div class="card"><div class="stat-label">Directorates</div><div class="stat-value">${(D.directorates || []).length}</div></div>
+        <div class="card"><div class="stat-label">Departments / divisions</div><div class="stat-value">${D.departments.length}</div></div>
+        <div class="card"><div class="stat-label">Units</div><div class="stat-value">${(D.units || []).length}</div></div>
+        <div class="card"><div class="stat-label">People shown</div><div class="stat-value">${names.size}</div><span class="muted small">${D.employees.length} with individual scorecards</span></div>
       </div>
       <div class="card">
-        <div class="toolbar" style="margin-bottom:8px"><span class="legend"><span>Colour shows each unit's score: department scorecard for heads, overall rating for individuals.</span><span>Click a box to open its scorecard.</span></span></div>
-        <div class="org-scroll"><div class="org"><ul><li>${card("ceo", D.ceo.name, D.ceo.title, orgScore(), "index.html")}
-          <ul>${divisions.map((v) => `<li><div class="org-div">${esc(v)}</div><ul>${D.departments.filter((d) => d.division === v).map(deptLi).join("")}</ul></li>`).join("")}</ul>
+        <div class="toolbar" style="margin-bottom:8px"><span class="legend"><span>Five levels: CEO (corporate), directors, departments / divisions, units and individuals. Colour shows each box's scorecard score.</span><span>Click a box to open its scorecard.</span></span></div>
+        <div class="org-scroll"><div class="org"><ul><li>${card("ceo", D.ceo.name, D.ceo.title, orgScore(), "kpis.html", '<span class="small"><span class="lvl-badge">Corporate</span></span>')}
+          ${ul([...(D.directorates || []).map(dirLi), ...orphanDepts.map(deptLi)])}
         </li></ul></div></div>
       </div>`;
+    const sc = $(".org-scroll"); sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
   };
 
   pages.cascade = function () {
     const focus = qs("o");
     const node = (lvl, label, v, extra = "") => `<div class="node"><span class="lvl">${lvl}</span><span class="grow">${label}</span>${extra}${v != null ? pill(v) : ""}</div>`;
+    const sub = (x, depth) => { const kids = childrenOf(x.k.id); const next = LEVELS[x.lv.i + 1];
+      const lbl = x.lv.key === "corporate" ? esc(x.k.name) : `<a href="${entHref(x.lv, x.ent)}">${esc(x.ent.name)}</a>: ${esc(x.k.name)}`;
+      const n = node(x.lv.short, lbl, achievement(x.k), `<span class="muted small">${fmt(x.k.actual, x.k.unit)} / ${fmt(x.k.target, x.k.unit)}</span>`);
+      if (!next) return `<li>${n}</li>`;
+      return `<li><details ${depth < 3 ? "open" : ""}><summary>${n}</summary><ul>${kids.map((c) => sub(c, depth + 1)).join("") || `<li class="muted small">Not cascaded to the ${next.name.toLowerCase()} level</li>`}</ul></details></li>`; };
     const tree = D.perspectives.map((p) => `<li><details open><summary>${node("Perspective", `<b style="color:${p.color}">${p.name}</b>`, perspScore(p))}</summary><ul>
       ${D.objectives.filter((o) => o.p === p.id).map((o) => `<li><details ${!focus || focus === o.id ? "open" : ""}><summary>${node("Objective", `<span class="tag">${o.id}</span> ${esc(o.name)}`, objScore(o), `<span class="muted small">${o.owner}</span>`)}</summary><ul>
-        ${kpisOf(o.id).map((k) => { const dks = allDeptKpis().filter((dk) => dk.parent === k.id);
-          return `<li><details open><summary>${node("Corp. KPI", esc(k.name), achievement(k), `<span class="muted small">${fmt(k.actual, k.unit)} / ${fmt(k.target, k.unit)}</span>`)}</summary><ul>
-          ${dks.map((dk) => { const iks = D.employees.flatMap((e) => e.kpis.filter((ik) => ik.parent === dk.id).map((ik) => ({ ...ik, e })));
-            return `<li><details open><summary>${node("Dept. KPI", `<a href="departments.html?d=${dk.dept.id}">${esc(dk.dept.name)}</a>: ${esc(dk.name)}`, achievement(dk))}</summary><ul>
-            ${iks.map((ik) => `<li>${node("Individual", `<a href="individual.html?e=${ik.e.id}">${esc(ik.e.name)}</a>: ${esc(ik.name)}`, achievement(ik))}</li>`).join("") || '<li class="muted small">No individual KPIs linked</li>'}
-            </ul></details></li>`; }).join("") || '<li class="muted small">Not cascaded to a department</li>'}
-          </ul></details></li>`; }).join("")}
+        ${kpisOf(o.id).map((k) => sub({ k, lv: LV.corporate, ent: LV.corporate.list()[0] }, 0)).join("")}
       </ul></details></li>`).join("")}
     </ul></details></li>`).join("");
-    $("#app").innerHTML = `<div class="card"><div class="toolbar" style="margin-bottom:12px"><button class="btn ghost" id="ex">Expand all</button><button class="btn ghost" id="co">Collapse all</button></div><div class="tree"><ul>${tree}</ul></div></div>`;
+    $("#app").innerHTML = `<div class="card"><div class="toolbar" style="margin-bottom:12px"><button class="btn ghost" id="ex">Expand all</button><button class="btn ghost" id="co">Collapse all</button><span class="muted small" style="margin-left:auto">Corporate → Director → Department / division → Unit → Individual</span></div><div class="tree"><ul>${tree}</ul></div></div>`;
     $("#ex").onclick = () => document.querySelectorAll(".tree details").forEach((d) => (d.open = true));
-    $("#co").onclick = () => document.querySelectorAll(".tree details").forEach((d, i) => (d.open = d.parentElement.parentElement.parentElement.classList.contains("tree")));
+    $("#co").onclick = () => document.querySelectorAll(".tree details").forEach((d) => (d.open = d.parentElement.parentElement.parentElement.classList.contains("tree")));
     if (focus) setTimeout(() => [...document.querySelectorAll(".tag")].find((t) => t.textContent === focus)?.scrollIntoView({ block: "center" }), 0);
   };
 
-  window.PMSApp = { qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
+  window.PMSApp = { LEVELS, LV, findK, childrenOf, entScore, qIndex, D, pages, $, esc, pill, achievement, fmt, byId, persp, save, reset, isEdited, qs, statusLabel, status, n1 };
 
   document.addEventListener("DOMContentLoaded", () => {
     shell();

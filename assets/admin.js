@@ -6,15 +6,41 @@
   const UNITS = [["%", "%"], ["#", "Count (#)"], ["$", "$"], ["$M", "$ millions"], ["pts", "Points"], ["h", "Hours"]];
   const POL = [["up", "↑ Higher is better"], ["down", "↓ Lower is better"]];
   const FREQ = ["Weekly", "Monthly", "Quarterly", "Annual"].map((x) => [x, x]);
-  const deptKpis = () => D.departments.flatMap((d) => d.kpis.map((k) => ({ ...k, _d: d })));
-  const people = () => D.employees.flatMap((e) => e.kpis.map((k, i) => ({ ...k, _e: e, _i: i })));
+  const allK = (lvKey) => A.LV[lvKey].list().flatMap((o) => (o.kpis || []).map((k) => ({ ...k, _o: o })));
+  const tag = (r) => `<span class="tag">${esc(r.id)}</span>`;
   const measure = [
     { k: "unit", label: "Unit", type: "select", options: () => UNITS },
     { k: "polarity", label: "Polarity", type: "select", options: () => POL },
     { k: "target", label: "Target", type: "number" },
     { k: "actual", label: "Actual", type: "number" },
-    { k: "weight", label: "Weight (%)", type: "number" }
+    { k: "weight", label: "Weight (%)", type: "number" },
+    { k: "history", label: "Previous quarters' actuals, oldest first (for trends and charts)", type: "list", full: 1 }
   ];
+  /* One factory for the KPI tabs of every level below corporate. */
+  function nestedKpis(lvKey, { title, one, ownerLabel, ownerPlural, prefix, parentLevels, parentLabel }) {
+    const lv = A.LV[lvKey], owners = () => lv.list(), rows = () => allK(lvKey);
+    const parents = () => parentLevels.flatMap((p) => allK(p));
+    const where = (r) => byId(owners(), r._o.id).kpis;
+    return {
+      title, one, filterName: ownerPlural, filter: () => owners().map((o) => [o.id, o.name]), filterKey: (r) => r._o.id,
+      rows,
+      cols: [["ID", tag], [ownerLabel, (r) => `<a href="${lv.page}?${lv.param}=${encodeURIComponent(r._o.id)}">${esc(r._o.name)}</a>`], ["KPI", (r) => esc(r.name)],
+        ["Supports", (r) => { const p = A.findK(r.parent); return p ? `<span class="lvl-badge">${p.lv.short}</span> ${esc(p.k.name)}` : '<span class="muted">not linked</span>'; }],
+        ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
+      fields: [
+        { k: "_owner", label: ownerLabel, type: "select", options: () => owners().map((o) => [o.id, o.name]) },
+        { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
+        { k: "parent", label: parentLabel, type: "select", options: () => parents().map((x) => [x.id, `${x.id} · ${x._o.name === D.company ? "Corporate" : x._o.name}: ${x.name}`]) }, ...measure
+      ],
+      blank: (f) => ({ _owner: f || owners()[0]?.id, id: nextId(prefix, rows()), name: "", parent: parents()[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 25, history: [] }),
+      key: (r) => r.id,
+      toForm: (r) => ({ ...r, _owner: r._o.id }),
+      add: (v) => { const { _owner, ...k } = v; byId(owners(), _owner).kpis.push(k); },
+      update: (r, v) => { const { _owner, ...k } = v, src = where(r), i = src.findIndex((x) => x.id === r.id); if (_owner === r._o.id) src[i] = k; else { src.splice(i, 1); byId(owners(), _owner).kpis.push(k); } },
+      deps: (r) => A.childrenOf(r.id).map((x) => `${x.lv.short} KPI “${x.k.name}” (${x.ent.name})`),
+      remove: (r) => { const src = where(r); src.splice(src.findIndex((x) => x.id === r.id), 1); }
+    };
+  }
   const ach = (r) => pill(achievement(r));
   const nextId = (prefix, list) => { let n = list.length + 1; while (list.some((x) => x.id === prefix + n)) n++; return prefix + n; };
 
@@ -44,78 +70,73 @@
       fields: [
         { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
         { k: "obj", label: "Objective", type: "select", options: () => D.objectives.map((o) => [o.id, o.id + " " + o.name]) },
-        ...measure, { k: "freq", label: "Frequency", type: "select", options: () => FREQ },
-        { k: "history", label: "Previous quarters' actuals, oldest first (for trends and charts)", type: "list", full: 1 }
+        ...measure, { k: "freq", label: "Frequency", type: "select", options: () => FREQ }
       ],
       blank: () => ({ id: nextId("K-", D.kpis), name: "", obj: D.objectives[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 100, freq: "Monthly" }),
       key: (r) => r.id,
       add: (v) => D.kpis.push(v),
       update: (r, v) => Object.assign(byId(D.kpis, r.id), v),
-      deps: (r) => deptKpis().filter((k) => k.parent === r.id).map((k) => `${k._d.name} KPI ${k.name}`),
+      deps: (r) => A.childrenOf(r.id).map((x) => `${x.lv.short} KPI “${x.k.name}” (${x.ent.name})`),
       remove: (r) => D.kpis.splice(D.kpis.indexOf(byId(D.kpis, r.id)), 1)
     },
+    directorates: {
+      title: "Directorates", one: "directorate",
+      rows: () => D.directorates,
+      cols: [["ID", tag], ["Directorate", (r) => `<a href="directors.html?d=${encodeURIComponent(r.id)}">${esc(r.name)}</a>`], ["Director", (r) => esc(r.director)], ["Title", (r) => esc(r.title || "")], ["Departments", (r) => D.departments.filter((d) => d.directorate === r.id).length, 1], ["KPIs", (r) => r.kpis.length, 1]],
+      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Directorate name", req: 1 }, { k: "director", label: "Director", req: 1 }, { k: "title", label: "Director's job title", req: 1 }],
+      blank: () => ({ id: nextId("DIR", D.directorates), name: "", director: "", title: "Director" }),
+      key: (r) => r.id,
+      add: (v) => D.directorates.push({ ...v, kpis: [] }),
+      update: (r, v) => Object.assign(byId(D.directorates, r.id), v),
+      deps: (r) => [...r.kpis.map((k) => "director KPI " + k.name), ...D.departments.filter((d) => d.directorate === r.id).map((d) => "department " + d.name)],
+      remove: (r) => D.directorates.splice(D.directorates.indexOf(byId(D.directorates, r.id)), 1)
+    },
     departments: {
-      title: "Departments", one: "department",
+      title: "Departments / divisions", one: "department",
       rows: () => D.departments,
-      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Department", (r) => `<a href="departments.html?d=${r.id}">${esc(r.name)}</a>`], ["Division", (r) => esc(r.division || "–")], ["Head", (r) => esc(r.head)], ["KPIs", (r) => r.kpis.length, 1]],
-      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Department name", req: 1 }, { k: "division", label: "Division", req: 1, list: () => [...new Set(D.departments.map((d) => d.division))] }, { k: "head", label: "Head of department", req: 1 }],
-      blank: () => ({ id: nextId("D", D.departments), name: "", division: "", head: "", kpis: [] }),
+      cols: [["ID", tag], ["Department / division", (r) => `<a href="departments.html?d=${encodeURIComponent(r.id)}">${esc(r.name)}</a>`], ["Directorate", (r) => esc(byId(D.directorates, r.directorate)?.name || "–")], ["Head", (r) => esc(r.head)], ["Units", (r) => D.units.filter((u) => u.dept === r.id).length, 1], ["KPIs", (r) => r.kpis.length, 1]],
+      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Department / division name", req: 1 }, { k: "directorate", label: "Directorate", type: "select", options: () => D.directorates.map((x) => [x.id, x.name]) }, { k: "head", label: "Head of department", req: 1 }],
+      blank: () => ({ id: nextId("D", D.departments), name: "", directorate: D.directorates[0]?.id, head: "" }),
       key: (r) => r.id,
       add: (v) => D.departments.push({ ...v, kpis: [] }),
       update: (r, v) => Object.assign(byId(D.departments, r.id), v),
-      deps: (r) => [...r.kpis.map((k) => "department KPI " + k.name), ...D.employees.filter((e) => e.dept === r.id).map((e) => "person " + e.name)],
+      deps: (r) => [...r.kpis.map((k) => "department KPI " + k.name), ...D.units.filter((u) => u.dept === r.id).map((u) => "unit " + u.name), ...D.employees.filter((e) => e.dept === r.id).map((e) => "person " + e.name)],
       remove: (r) => D.departments.splice(D.departments.indexOf(byId(D.departments, r.id)), 1)
     },
-    deptKpis: {
-      title: "Department KPIs", one: "department KPI", filter: () => D.departments.map((d) => [d.id, d.name]), filterKey: (r) => r._d.id,
-      rows: deptKpis,
-      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Department", (r) => esc(r._d.name)], ["KPI", (r) => esc(r.name)], ["Supports", (r) => byId(D.kpis, r.parent)?.name || "–"], ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
-      fields: [
-        { k: "_dept", label: "Department", type: "select", options: () => D.departments.map((d) => [d.id, d.name]) },
-        { k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "KPI name", req: 1 },
-        { k: "parent", label: "Supports corporate KPI", type: "select", options: () => D.kpis.map((k) => [k.id, k.id + " " + k.name]) }, ...measure
-      ],
-      blank: (f) => ({ _dept: f || D.departments[0]?.id, id: nextId("D-", deptKpis()), name: "", parent: D.kpis[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 25 }),
+    units: {
+      title: "Units", one: "unit",
+      rows: () => D.units,
+      cols: [["ID", tag], ["Unit", (r) => `<a href="units.html?u=${encodeURIComponent(r.id)}">${esc(r.name)}</a>`], ["Department", (r) => esc(byId(D.departments, r.dept)?.name || "–")], ["Unit head", (r) => esc(r.head)], ["People", (r) => D.employees.filter((e) => e.orgUnit === r.id).length, 1], ["KPIs", (r) => r.kpis.length, 1]],
+      fields: [{ k: "id", label: "ID", req: 1, idField: 1 }, { k: "name", label: "Unit name", req: 1 }, { k: "dept", label: "Department / division", type: "select", options: () => D.departments.map((d) => [d.id, d.name]) }, { k: "head", label: "Unit head", req: 1 }],
+      blank: () => ({ id: nextId("U-", D.units), name: "", dept: D.departments[0]?.id, head: "" }),
       key: (r) => r.id,
-      toForm: (r) => ({ ...r, _dept: r._d.id }),
-      add: (v) => { const { _dept, ...k } = v; byId(D.departments, _dept).kpis.push(k); },
-      update: (r, v) => { const { _dept, ...k } = v; r._d.kpis.splice(r._d.kpis.findIndex((x) => x.id === r.id), 1); byId(D.departments, _dept).kpis.push(k); },
-      deps: (r) => people().filter((k) => k.parent === r.id).map((k) => `${k._e.name}'s KPI ${k.name}`),
-      remove: (r) => r._d.kpis.splice(r._d.kpis.findIndex((x) => x.id === r.id), 1)
+      add: (v) => D.units.push({ ...v, kpis: [] }),
+      update: (r, v) => Object.assign(byId(D.units, r.id), v),
+      deps: (r) => [...r.kpis.map((k) => "unit KPI " + k.name), ...D.employees.filter((e) => e.orgUnit === r.id).map((e) => "person " + e.name)],
+      remove: (r) => D.units.splice(D.units.indexOf(byId(D.units, r.id)), 1)
     },
     people: {
       title: "People", one: "person",
       rows: () => D.employees,
-      cols: [["ID", (r) => `<span class="tag">${r.id}</span>`], ["Name", (r) => `<a href="individual.html?e=${r.id}">${esc(r.name)}</a>`], ["Role", (r) => esc(r.title)], ["Department", (r) => byId(D.departments, r.dept)?.name || "–"], ["Reports to", (r) => esc(r.manager)], ["KPIs", (r) => r.kpis.length, 1]],
+      cols: [["ID", tag], ["Name", (r) => `<a href="individual.html?e=${encodeURIComponent(r.id)}">${esc(r.name)}</a>`], ["Role", (r) => esc(r.title)], ["Department", (r) => esc(byId(D.departments, r.dept)?.name || "–")], ["Unit", (r) => esc(byId(D.units, r.orgUnit)?.name || "–")], ["Reports to", (r) => esc(r.manager)], ["KPIs", (r) => r.kpis.length, 1]],
       fields: [
         { k: "id", label: "Employee ID", req: 1, idField: 1 }, { k: "name", label: "Full name", req: 1 }, { k: "title", label: "Job title", req: 1 },
-        { k: "dept", label: "Department", type: "select", options: () => D.departments.map((d) => [d.id, d.name]) },
-        { k: "manager", label: "Reports to", req: 1, list: () => [D.ceo.name, ...D.departments.map((d) => d.head), ...D.employees.map((e) => e.name)] }
+        { k: "dept", label: "Department / division", type: "select", options: () => D.departments.map((d) => [d.id, d.name]) },
+        { k: "orgUnit", label: "Unit", type: "select", options: () => [["", "None (reports to the department)"], ...D.units.map((u) => [u.id, `${u.name} (${byId(D.departments, u.dept)?.name || ""})`])] },
+        { k: "manager", label: "Reports to", req: 1, list: () => [D.ceo.name, ...D.directorates.map((x) => x.director), ...D.departments.map((d) => d.head), ...D.units.map((u) => u.head), ...D.employees.map((e) => e.name)] }
       ],
-      blank: () => ({ id: nextId("E", D.employees), name: "", title: "", dept: D.departments[0]?.id, manager: "" }),
+      blank: () => ({ id: nextId("E", D.employees), name: "", title: "", dept: D.departments[0]?.id, orgUnit: "", manager: "" }),
       key: (r) => r.id,
       add: (v) => D.employees.push({ ...v, kpis: [], competencies: [["Collaboration", 3], ["Customer focus", 3], ["Problem solving", 3]] }),
       update: (r, v) => Object.assign(byId(D.employees, r.id), v),
-      deps: () => [],
-      remove: (r) => D.employees.splice(D.employees.indexOf(byId(D.employees, r.id)), 1)
+      deps: (r) => r.kpis.map((k) => "individual KPI " + k.name),
+      remove: (r) => D.employees.splice(D.employees.indexOf(byId(D.employees, r.id)), 1),
+      validate: (v) => { const u = byId(D.units, v.orgUnit); return u && u.dept !== v.dept ? `${u.name} belongs to another department.` : ""; }
     },
-    indKpis: {
-      title: "Individual KPIs", one: "individual KPI", filter: () => D.employees.map((e) => [e.id, e.name]), filterKey: (r) => r._e.id,
-      rows: people,
-      cols: [["Person", (r) => `<a href="individual.html?e=${r._e.id}">${esc(r._e.name)}</a>`], ["KPI", (r) => esc(r.name)], ["Supports", (r) => deptKpis().find((k) => k.id === r.parent)?.name || "–"], ["Target", (r) => fmt(r.target, r.unit), 1], ["Actual", (r) => fmt(r.actual, r.unit), 1], ["Weight", (r) => r.weight + "%", 1], ["Ach.", ach, 1]],
-      fields: [
-        { k: "_emp", label: "Person", type: "select", options: () => D.employees.map((e) => [e.id, e.name]) },
-        { k: "name", label: "KPI name", req: 1 },
-        { k: "parent", label: "Supports department KPI", type: "select", options: () => deptKpis().map((k) => [k.id, `${k._d.name}: ${k.name}`]) }, ...measure
-      ],
-      blank: (f) => ({ _emp: f || D.employees[0]?.id, name: "", parent: deptKpis()[0]?.id, unit: "%", polarity: "up", target: 100, actual: 0, weight: 25 }),
-      key: (r) => r._e.id + ":" + r._i,
-      toForm: (r) => ({ ...r, _emp: r._e.id }),
-      add: (v) => { const { _emp, ...k } = v; byId(D.employees, _emp).kpis.push(k); },
-      update: (r, v) => { const { _emp, ...k } = v; if (_emp === r._e.id) r._e.kpis[r._i] = k; else { r._e.kpis.splice(r._i, 1); byId(D.employees, _emp).kpis.push(k); } },
-      deps: () => [],
-      remove: (r) => r._e.kpis.splice(r._i, 1)
-    }
+    dirKpis: nestedKpis("director", { title: "Director KPIs", one: "director KPI", ownerLabel: "Directorate", ownerPlural: "directorates", prefix: "DK-", parentLevels: ["corporate"], parentLabel: "Supports corporate KPI" }),
+    deptKpis: nestedKpis("department", { title: "Department / division KPIs", one: "department KPI", ownerLabel: "Department", ownerPlural: "departments", prefix: "D-", parentLevels: ["director"], parentLabel: "Supports director KPI" }),
+    unitKpis: nestedKpis("unit", { title: "Unit KPIs", one: "unit KPI", ownerLabel: "Unit", ownerPlural: "units", prefix: "UK-", parentLevels: ["department"], parentLabel: "Supports department KPI" }),
+    indKpis: nestedKpis("individual", { title: "Individual KPIs", one: "individual KPI", ownerLabel: "Person", ownerPlural: "people", prefix: "I-", parentLevels: ["unit", "department"], parentLabel: "Supports unit or department KPI" })
   };
   const quarters = () => { const o = []; for (let y = D.plan.start; y <= D.plan.end; y++) for (let q = 1; q <= 4; q++) o.push([`${y}-Q${q}`, `${y} Q${q}`]); return o; };
   Object.assign(ENT, {
@@ -183,7 +204,11 @@
       validate: (v) => (A.qIndex(v.end) < A.qIndex(v.start) ? "End must be after start." : v.progress < 0 || v.progress > 100 ? "Progress must be 0–100." : "")
     }
   });
-  const TABS = [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"], ["kpis", "Corporate KPIs"], ["departments", "Departments"], ["deptKpis", "Department KPIs"], ["people", "People"], ["indKpis", "Individual KPIs"]];
+  const TAB_GROUPS = [
+    ["Strategy", [["plan", "Plan"], ["values", "Values"], ["themes", "Themes"], ["goals", "Goals"], ["initiatives", "Initiatives"], ["objectives", "Objectives"]]],
+    ["Organisation", [["directorates", "Directorates"], ["departments", "Departments"], ["units", "Units"], ["people", "People"]]],
+    ["Scorecard KPIs", [["kpis", "1 Corporate"], ["dirKpis", "2 Director"], ["deptKpis", "3 Department"], ["unitKpis", "4 Unit"], ["indKpis", "5 Individual"]]]
+  ];
 
   let tab = ENT[A.qs("t")] ? A.qs("t") : "plan";
   let filter = A.qs("f") || "";
@@ -200,9 +225,9 @@
     let rows = E.rows();
     if (E.filter && filter) rows = rows.filter((r) => E.filterKey(r) === filter);
     if (query) rows = rows.filter((r) => JSON.stringify(r, (k, v) => (k.startsWith("_") ? undefined : v)).toLowerCase().includes(query));
-    $("#tabs").innerHTML = TABS.map(([k, l]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}">${l} <span class="count">${ENT[k].rows().length}</span></button>`).join("");
+    $("#tabs").innerHTML = TAB_GROUPS.map(([g, tabs]) => `<div class="tab-group"><span class="tab-group-label">${g}</span>${tabs.map(([k, l]) => `<button class="tab ${k === tab ? "active" : ""}" data-t="${k}">${l} <span class="count">${ENT[k].rows().length}</span></button>`).join("")}</div>`).join("");
     $("#tools").innerHTML = `
-      ${E.filter ? `<select id="flt"><option value="">All ${E.filter === ENT.deptKpis.filter ? "departments" : "people"}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
+      ${E.filter ? `<select id="flt"><option value="">All ${E.filterName || ""}</option>${E.filter().map(([v, l]) => `<option value="${v}" ${v === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
       <input id="q" placeholder="Search ${E.title.toLowerCase()}…" value="${esc(query)}">
       ${E.noAdd ? "" : `<button class="btn" id="add" style="margin-left:auto">+ Add ${E.one}</button>`}`;
     $("#note").innerHTML = E.note ? E.note() : "";
